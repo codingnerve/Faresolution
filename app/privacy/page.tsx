@@ -72,7 +72,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <LegalP>
-          This policy explains how Faresolution handles information when you use faresolution.org, a directory that
+          This policy explains how Faresolution handles information when you use faresolution.com, a directory that
           helps people find, compare and shortlist business software. It covers visitors to the site, people who use
           its forms, and software vendors whose products are listed.
         </LegalP>

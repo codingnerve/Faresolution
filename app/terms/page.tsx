@@ -65,7 +65,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <LegalP>
-          These terms cover your use of faresolution.org (&ldquo;Faresolution&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;),
+          These terms cover your use of faresolution.com (&ldquo;Faresolution&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;),
           a directory that helps people find, compare and shortlist business software. By using the site you agree to
           them. If you don&rsquo;t agree, please don&rsquo;t use the site.
         </LegalP>

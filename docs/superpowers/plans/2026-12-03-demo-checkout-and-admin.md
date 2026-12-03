@@ -286,7 +286,7 @@ Expected: FAIL (module not found)
 
 - [ ] **Step 3: Implement `lib/orders/reference.ts`**
 
-Use `node:crypto`'s `randomBytes`/`randomUUID` (available server-side; this module must only ever run on the server, so add a `import "server-only";` guard at its top) to build the two formats above.
+Use `node:crypto`'s `randomBytes`/`randomUUID` (available server-side) to build the two formats above. **Ruling (controller, during Task 2):** the plan originally called for an `import "server-only";` guard at the top of this file; `server-only` is not an installed dependency of this project (Next 16 does not ship it as an importable package, and the Global Constraints forbid adding a new npm dependency), so Vitest cannot resolve it. Do not add that import, here or in any other file this plan mentions it for (`lib/payments/simulate.ts`, `lib/admin/session.ts`). This module already only runs on the server by construction (`node:crypto` has no browser bundle), so the guard was belt-and-suspenders, not load-bearing; its absence is not a gap.
 
 - [ ] **Step 4: Run to verify pass**
 
@@ -334,7 +334,6 @@ Expected: FAIL
 - [ ] **Step 7: Implement `lib/payments/simulate.ts`**
 
 ```ts
-import "server-only";
 import { generateTransactionRef } from "@/lib/orders/reference";
 import type { PaymentMethod, PaymentOutcome } from "@/lib/orders/types";
 
@@ -1016,7 +1015,7 @@ git commit -m "feat(checkout): add the printable, watermarked demo order confirm
 - Modify: `lib/validation.ts` (add `adminLoginSchema`)
 
 **Interfaces:**
-- Produces (`lib/admin/session.ts`, `import "server-only"`): `ADMIN_SESSION_COOKIE = "fr_admin_session"`, `signSession(expiresAtMs: number): string`, `verifySessionValue(value: string | undefined): boolean` (pure, used by the test and by the cookie-reading functions below), `createAdminSession(): Promise<void>` (sets the cookie via `cookies()`), `isAdminAuthenticated(): Promise<boolean>` (reads the cookie via `cookies()` and calls `verifySessionValue`), `destroyAdminSession(): Promise<void>`.
+- Produces (`lib/admin/session.ts` — server-only by construction, since it imports `next/headers` and `node:crypto`; do not add `import "server-only"`, see Task 2's ruling): `ADMIN_SESSION_COOKIE = "fr_admin_session"`, `signSession(expiresAtMs: number): string`, `verifySessionValue(value: string | undefined): boolean` (pure, used by the test and by the cookie-reading functions below), `createAdminSession(): Promise<void>` (sets the cookie via `cookies()`), `isAdminAuthenticated(): Promise<boolean>` (reads the cookie via `cookies()` and calls `verifySessionValue`), `destroyAdminSession(): Promise<void>`.
 - Produces (`lib/admin/actions.ts`, `'use server'`): `adminLoginAction(prevState: { error?: string } | undefined, formData: FormData): Promise<{ error?: string }>` (validates with `adminLoginSchema`, compares against `process.env.ADMIN_USERNAME`/`ADMIN_PASSWORD` with `node:crypto`'s `timingSafeEqual` guarded by a length check, calls `createAdminSession()` and `redirect("/admin")` on success), `adminLogoutAction(): Promise<never>` (calls `destroyAdminSession()` then `redirect("/admin/login")`).
 - Produces: Tasks 11 and 12's protected layout/pages all gate on `isAdminAuthenticated()`.
 

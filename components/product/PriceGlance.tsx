@@ -1,5 +1,6 @@
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
+import { AddToCartButton } from "@/components/cart/AddToCartButton";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/Button";
 import type { Product } from "@/lib/data";
@@ -44,18 +45,7 @@ export function PriceGlance({ product, className }: { product: Product; classNam
         )}
 
         <div className="mt-5 grid gap-2">
-          {website && (
-            <a
-              href={website}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={buttonClasses({ variant: "primary", className: "w-full" })}
-            >
-              Visit website
-              <ArrowUpRight aria-hidden="true" strokeWidth={2} />
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>
-          )}
+          <AddToCartButton slug={product.slug} name={product.name} className="w-full" />
           <Link
             href={productTabHref(product.slug, "pricing")}
             className={buttonClasses({ variant: "secondary", className: "w-full" })}
@@ -63,6 +53,18 @@ export function PriceGlance({ product, className }: { product: Product; classNam
             See all plans
             <ArrowRight aria-hidden="true" strokeWidth={2} />
           </Link>
+          {website && (
+            <a
+              href={website}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonClasses({ variant: "secondary", size: "sm", className: "w-full" })}
+            >
+              Visit website
+              <ArrowUpRight aria-hidden="true" strokeWidth={2} />
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          )}
         </div>
       </div>
     </section>

@@ -1,5 +1,6 @@
 import { Bookmark } from "lucide-react";
 import Link from "next/link";
+import { CartLink } from "@/components/cart/CartLink";
 import { Container } from "@/components/ui/Container";
 import { Logo } from "@/components/ui/Logo";
 import { getCategoryTree, getIndustries } from "@/lib/data";
@@ -41,6 +42,7 @@ export async function Header() {
           >
             <Bookmark aria-hidden="true" className="size-5" strokeWidth={1.75} />
           </Link>
+          <CartLink />
           <Link
             href={vendorsLink.href}
             className="ml-2 hidden h-9 items-center rounded-md border border-line-strong px-3.5 text-sm font-medium text-ink shadow-card transition-colors hover:border-muted/60 hover:bg-surface-alt lg:inline-flex"

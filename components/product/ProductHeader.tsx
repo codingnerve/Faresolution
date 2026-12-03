@@ -1,5 +1,6 @@
 import { ArrowUpRight, CalendarCheck, PenLine } from "lucide-react";
 import Link from "next/link";
+import { AddToCartButton } from "@/components/cart/AddToCartButton";
 import { CompareButton } from "@/components/compare/CompareButton";
 import { categoryHref, reviewWriteHref } from "@/components/layout/navigation";
 import { Badge } from "@/components/ui/Badge";
@@ -66,18 +67,7 @@ export function ProductHeader({ product, vendor, primaryCategory }: ProductHeade
       </div>
 
       <div className="flex flex-wrap gap-2.5 lg:justify-end">
-        {website && (
-          <a
-            href={website}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={buttonClasses({ variant: "primary" })}
-          >
-            Visit website
-            <ArrowUpRight aria-hidden="true" strokeWidth={2} />
-            <span className="sr-only"> (opens in a new tab)</span>
-          </a>
-        )}
+        <AddToCartButton slug={product.slug} name={product.name} />
         <Button href={`/contact?product=${encodeURIComponent(product.slug)}`} variant="secondary">
           <CalendarCheck aria-hidden="true" strokeWidth={1.75} />
           Request demo
@@ -88,6 +78,18 @@ export function ProductHeader({ product, vendor, primaryCategory }: ProductHeade
         </Button>
         <SaveButton slug={product.slug} name={product.name} />
         <CompareButton slug={product.slug} name={product.name} size="md" />
+        {website && (
+          <a
+            href={website}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonClasses({ variant: "ghost", size: "sm" })}
+          >
+            Visit website
+            <ArrowUpRight aria-hidden="true" strokeWidth={2} />
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Newsreader } from "next/font/google";
+import { Toaster } from "sonner";
 import { CompareTray } from "@/components/compare/CompareTray";
 import { CartCatalogProvider } from "@/components/layout/CartCatalogProvider";
 import { Footer } from "@/components/layout/Footer";
@@ -69,6 +70,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             </main>
             <Footer />
             <CompareTray />
+            <Toaster />
           </CartCatalogProvider>
         </SearchIndexProvider>
       </body>

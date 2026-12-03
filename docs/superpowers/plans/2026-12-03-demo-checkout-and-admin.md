@@ -1166,8 +1166,6 @@ vi.mock("@/lib/admin/session", () => ({ isAdminAuthenticated: vi.fn().mockResolv
 ```
 
 ```ts
-import { isAdminAuthenticated } from "@/lib/admin/session";
-
 describe("updateFulfillmentStatusAction", () => {
   it("updates the fulfillment status of an existing order when the caller is authenticated", async () => {
     const { createOrderAction, updateFulfillmentStatusAction } = await import("./actions");
@@ -1184,10 +1182,16 @@ describe("updateFulfillmentStatusAction", () => {
   });
 
   it("rejects the update when the caller is not authenticated, without touching the order", async () => {
-    vi.mocked(isAdminAuthenticated).mockResolvedValueOnce(false);
+    // Do NOT import isAdminAuthenticated statically at the top of the file: this
+    // describe block's sibling tests (and Task 7/8's) call vi.resetModules() in
+    // beforeEach, so a module-scope import would bind to a stale mock instance
+    // from an earlier reset. Import it dynamically, in the same tick as "./actions",
+    // so both come from the same fresh module evaluation.
     const { createOrderAction, updateFulfillmentStatusAction, orderStore } = await import("./actions");
+    const { isAdminAuthenticated } = await import("@/lib/admin/session");
     const created = await createOrderAction({ items: [{ slug: "hubspot-crm", quantity: 1 }], couponCode: null, customer: CUSTOMER, paymentMethod: "paypal" });
     if (!created.ok) throw new Error("setup failed");
+    vi.mocked(isAdminAuthenticated).mockResolvedValueOnce(false);
     const result = await updateFulfillmentStatusAction({ orderId: created.orderId, status: "delivered" });
     expect(result.ok).toBe(false);
     const stillPending = await orderStore.getOrder(created.orderId);
@@ -1196,7 +1200,7 @@ describe("updateFulfillmentStatusAction", () => {
 });
 ```
 
-(`lib/orders/actions.ts` does not currently re-export `orderStore` — add a re-export (`export { orderStore } from "./store";`) if this last test needs it, or import `createOrderStore`/the store module directly in the test instead; either is fine, pick whichever keeps the test file's imports simplest.)
+(`lib/orders/actions.ts` does not currently re-export `orderStore` — add a re-export (`export { orderStore } from "./store";`) for this last test, since it needs to read the order back through the same store instance `createOrderAction`/`updateFulfillmentStatusAction` use.)
 
 - [ ] **Step 2: Run to verify failure, implement, verify pass**
 

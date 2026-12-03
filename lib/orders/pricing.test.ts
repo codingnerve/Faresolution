@@ -1,16 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { computeOrderTotals, demoUnitPriceCents, DEMO_COUPON_CODE, DEMO_FALLBACK_PRICE_CENTS, DEMO_TAX_RATE } from "./pricing";
+import type { Product } from "@/lib/data/types";
+import { computeOrderTotals, demoUnitPriceCents, DEMO_FALLBACK_PRICE_CENTS, DEMO_TAX_RATE } from "./pricing";
+
+/** A product stub carrying only the starting price the pricing math reads. */
+function productPricedAt(startingPrice: string | null): Pick<Product, "pricing"> {
+  return { pricing: { model: null, freePlan: null, freeTrial: null, startingPrice, note: null, plans: [] } };
+}
 
 describe("demoUnitPriceCents", () => {
   it("parses a plain monthly seat price", () => {
-    expect(demoUnitPriceCents({ pricing: { startingPrice: "$20/seat/mo" } as any })).toBe(2000);
+    expect(demoUnitPriceCents(productPricedAt("$20/seat/mo"))).toBe(2000);
   });
   it("parses a price with cents", () => {
-    expect(demoUnitPriceCents({ pricing: { startingPrice: "$10.99/user/mo" } as any })).toBe(1099);
+    expect(demoUnitPriceCents(productPricedAt("$10.99/user/mo"))).toBe(1099);
   });
   it("falls back to the flat demo price when there is no parseable amount", () => {
-    expect(demoUnitPriceCents({ pricing: { startingPrice: null } as any })).toBe(DEMO_FALLBACK_PRICE_CENTS);
-    expect(demoUnitPriceCents({ pricing: { startingPrice: "Free" } as any })).toBe(0);
+    expect(demoUnitPriceCents(productPricedAt(null))).toBe(DEMO_FALLBACK_PRICE_CENTS);
+    expect(demoUnitPriceCents(productPricedAt("Free"))).toBe(0);
   });
 });
 

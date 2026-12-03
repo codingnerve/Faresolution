@@ -92,6 +92,15 @@ describe("order store", () => {
     });
   });
 
+  it("listOrders includes an order on dateTo's whole day when dateTo is a bare date", async () => {
+    const created = await store.createOrder({
+      customer: CUSTOMER, items: ITEMS, couponCode: null,
+      subtotalCents: 2000, discountCents: 0, taxCents: 160, totalCents: 2160, paymentMethod: "paypal",
+    });
+    const today = created.createdAt.slice(0, 10);
+    expect((await store.listOrders({ dateTo: today })).map((o) => o.id)).toEqual([created.id]);
+  });
+
   it("writes made from concurrent calls are not lost", async () => {
     await Promise.all(
       Array.from({ length: 10 }, () =>

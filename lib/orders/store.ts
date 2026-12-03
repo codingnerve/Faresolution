@@ -1,14 +1,22 @@
 /**
  * File-backed order store. Server-only by construction (it uses `node:fs`):
  * one JSON file (`orders.json`) under `baseDir`, read fully, mutated, and
- * written back atomically (write to a temp file, then rename over the real
- * file, so a reader never observes a partially-written file).
+ * written back atomically (write to a uniquely-named temp file, then rename
+ * over the real file, so a reader never observes a partially-written file).
  *
- * Every read-modify-write is serialized per store instance through a single
- * promise chain (`queue`): each call appends its work to the tail and waits
- * for it, so concurrent callers never race on the same in-memory read before
- * writing their change back. This assumes a single Node process (no pm2
- * cluster mode) - good enough for this demo, not a cross-process lock.
+ * Every read-modify-write is serialized through a promise chain keyed by the
+ * store's resolved directory on `globalThis` (not a plain module-scope
+ * variable): each call chains its work onto the tail for that directory and
+ * waits for it, so concurrent callers never race on the same in-memory read
+ * before writing their change back. Keying the lock on `globalThis` (rather
+ * than a closure variable) means two independently-evaluated copies of this
+ * module in the same process - e.g. Next.js dev/HMR re-evaluating it - still
+ * share one lock per directory instead of each getting its own, unaware of
+ * the other's in-flight write. The temp file name is also unique per write
+ * attempt (pid + random id) as a second line of defense: if two unserialized
+ * writers ever did race, one update would be lost rather than the file being
+ * corrupted or a rename racing an ENOENT. This assumes a single Node process
+ * (no pm2 cluster mode) - good enough for this demo, not a cross-process lock.
  */
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -51,20 +59,47 @@ export interface OrderStats {
   totalDemoSalesCents: number;
 }
 
+// Per-directory write locks, kept on `globalThis` rather than a module-scope
+// variable so that two independent evaluations of this module in the same
+// process (e.g. Next.js dev/HMR reloading it) still serialize against the
+// same lock for a given directory instead of racing each other.
+interface OrderStoreGlobals {
+  __fresolutionOrderStoreLocks?: Map<string, Promise<unknown>>;
+}
+
+function getLockMap(): Map<string, Promise<unknown>> {
+  const globals = globalThis as unknown as OrderStoreGlobals;
+  if (!globals.__fresolutionOrderStoreLocks) {
+    globals.__fresolutionOrderStoreLocks = new Map();
+  }
+  return globals.__fresolutionOrderStoreLocks;
+}
+
+/** A date-only `YYYY-MM-DD` upper bound means "through the end of that day". */
+function endOfDayBound(dateTo: string): string {
+  return dateTo.includes("T") ? dateTo : `${dateTo}T23:59:59.999Z`;
+}
+
 export function createOrderStore(baseDir: string) {
-  const filePath = path.join(baseDir, "orders.json");
+  const resolvedDir = path.resolve(baseDir);
+  const filePath = path.join(resolvedDir, "orders.json");
+  const lockKey = resolvedDir;
 
-  // Serializes every read-modify-write against this store's file: each task
-  // is chained onto the previous one so only one is ever in flight.
-  let queue: Promise<unknown> = Promise.resolve();
-
+  // Serializes every read-modify-write against this directory's file: each
+  // task is chained onto the previous one (looked up/stored by `lockKey` on
+  // the shared global map) so only one is ever in flight per directory.
   function enqueue<T>(task: () => Promise<T>): Promise<T> {
-    const result = queue.then(task);
+    const locks = getLockMap();
+    const previous = locks.get(lockKey) ?? Promise.resolve();
+    const result = previous.then(task);
     // Swallow rejections for chaining purposes only; the real result (and its
     // rejection, if any) is still returned to the caller via `result`.
-    queue = result.then(
-      () => undefined,
-      () => undefined,
+    locks.set(
+      lockKey,
+      result.then(
+        () => undefined,
+        () => undefined,
+      ),
     );
     return result;
   }
@@ -80,8 +115,11 @@ export function createOrderStore(baseDir: string) {
   }
 
   async function writeAll(orders: Order[]): Promise<void> {
-    await mkdir(baseDir, { recursive: true });
-    const tmpPath = `${filePath}.tmp`;
+    await mkdir(resolvedDir, { recursive: true });
+    // Unique per write attempt (not just `${filePath}.tmp`): a second line of
+    // defense so that even an unserialized race (e.g. a stray second lock)
+    // loses one update instead of corrupting the file or racing a rename.
+    const tmpPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
     await writeFile(tmpPath, JSON.stringify(orders, null, 2), "utf8");
     await rename(tmpPath, filePath);
   }
@@ -90,7 +128,7 @@ export function createOrderStore(baseDir: string) {
     if (!filter) return true;
     if (filter.paymentStatus && order.paymentStatus !== filter.paymentStatus) return false;
     if (filter.dateFrom && order.createdAt < filter.dateFrom) return false;
-    if (filter.dateTo && order.createdAt > filter.dateTo) return false;
+    if (filter.dateTo && order.createdAt > endOfDayBound(filter.dateTo)) return false;
     if (filter.query) {
       const needle = filter.query.trim().toLowerCase();
       if (needle) {

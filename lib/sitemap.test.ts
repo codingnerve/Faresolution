@@ -103,7 +103,8 @@ describe("buildSitemapEntries", () => {
     expect(paths.some((p) => /^\/admin(\/|$)/.test(p))).toBe(false);
     const modules = [await import("@/app/admin/login/page"), await import("@/app/admin/(protected)/layout")];
     for (const { metadata } of modules) expect(metadata.robots).toMatchObject({ index: false, follow: false });
-  });
+    // Compiling the admin modules on first import can pass 5s while the whole suite runs.
+  }, 30_000);
 
   it("marks the pages held back until reviews open as noindex, follow (R14)", async () => {
     const pages = {

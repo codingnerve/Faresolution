@@ -99,6 +99,12 @@ describe("buildSitemapEntries", () => {
     expect(paths.some((p) => /\/products\/[^/]+\/(reviews|screenshots)$/.test(p))).toBe(false);
   });
 
+  it("never lists the demo admin, whose pages are noindex", async () => {
+    expect(paths.some((p) => /^\/admin(\/|$)/.test(p))).toBe(false);
+    const modules = [await import("@/app/admin/login/page"), await import("@/app/admin/(protected)/layout")];
+    for (const { metadata } of modules) expect(metadata.robots).toMatchObject({ index: false, follow: false });
+  });
+
   it("marks the pages held back until reviews open as noindex, follow (R14)", async () => {
     const pages = {
       "/software/top-rated": await import("@/app/software/top-rated/page"),

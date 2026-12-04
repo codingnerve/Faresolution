@@ -285,3 +285,12 @@ export const checkoutSchema = z.object(
 
 export type CheckoutInput = z.input<typeof checkoutSchema>;
 export type CheckoutValues = z.output<typeof checkoutSchema>;
+
+// --- Demo admin sign-in ---------------------------------------------------------------
+
+export const adminLoginSchema = z.object({
+  username: textField("the admin username", 1, 100),
+  password: z.string({ error: "Enter the admin password." }).min(1, { error: "Enter the admin password." }),
+});
+
+export type AdminLoginInput = z.input<typeof adminLoginSchema>;

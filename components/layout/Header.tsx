@@ -27,12 +27,16 @@ export async function Header() {
       >
         Skip to content
       </a>
-      <Container className="flex h-full items-center gap-4 lg:gap-6">
-        <Link href="/" aria-label="Faresolution home" className="shrink-0 rounded-sm">
-          <Logo showTagline />
+      <Container className="flex h-full items-center gap-2 sm:gap-4 xl:gap-6">
+        <Link href="/" aria-label="Faresolution home" className="flex h-11 min-w-10 shrink-0 items-center rounded-sm">
+          {/* The lockup shrinks on phones so the icon row fits beside it. */}
+          <Logo markOnly className="min-[22.5rem]:hidden" />
+          <Logo size="sm" className="hidden min-[22.5rem]:inline-flex sm:hidden" />
+          <Logo showTagline className="hidden sm:inline-flex" />
         </Link>
         <DesktopNav nav={nav} className="hidden lg:block" />
-        <div className="ml-auto flex items-center gap-1">
+        {/* Never shrinks, so the targets keep their size: 40px wide on phones, 44px tall below lg. */}
+        <div className="ml-auto flex shrink-0 items-center sm:gap-1 max-lg:[&>a]:h-11 max-lg:[&>button]:h-11 sm:max-lg:[&>a]:w-11 sm:max-lg:[&>button]:w-11">
           <HeaderSearch />
           <Link
             href="/saved"
@@ -43,9 +47,10 @@ export async function Header() {
             <Bookmark aria-hidden="true" className="size-5" strokeWidth={1.75} />
           </Link>
           <CartLink />
+          {/* No room beside the full bar below xl; the Resources menu carries it there. */}
           <Link
             href={vendorsLink.href}
-            className="ml-2 hidden h-9 items-center rounded-md border border-line-strong px-3.5 text-sm font-medium text-ink shadow-card transition-colors hover:border-muted/60 hover:bg-surface-alt lg:inline-flex"
+            className="ml-2 hidden h-9 items-center rounded-md border border-line-strong px-3.5 text-sm font-medium text-ink shadow-card transition-colors hover:border-muted/60 hover:bg-surface-alt xl:inline-flex"
           >
             {vendorsLink.label}
           </Link>

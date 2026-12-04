@@ -14,7 +14,7 @@ import {
 } from "react";
 import { cn } from "@/lib/utils";
 import { MegaMenu, MenuList } from "./MegaMenu";
-import { allIndustriesLink, allResourcesLink, type NavModel } from "./navigation";
+import { allIndustriesLink, allResourcesLink, vendorsLink, type NavModel } from "./navigation";
 import { RouteChangeListener } from "./RouteChangeListener";
 
 type MenuKey = "categories" | "industries" | "resources";
@@ -33,10 +33,13 @@ const BAR: BarItem[] = [
 ];
 
 const barItemClass =
-  "inline-flex h-9 items-center gap-1 rounded-md px-3 text-sm font-medium text-ink transition-colors hover:bg-surface-alt";
+  "inline-flex h-9 items-center gap-1 rounded-md px-2 text-sm font-medium text-ink transition-colors hover:bg-surface-alt xl:px-3";
 
+/** The links a menu is showing; ones hidden at this width cannot take focus. */
 function linksIn(panel: HTMLElement | null | undefined): HTMLAnchorElement[] {
-  return Array.from(panel?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? []);
+  return Array.from(panel?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? []).filter(
+    (link) => link.getClientRects().length > 0,
+  );
 }
 
 function focusEdge(links: HTMLAnchorElement[], edge: "first" | "last") {
@@ -259,8 +262,9 @@ export function DesktopNav({ nav, className }: { nav: NavModel; className?: stri
                       mega
                         ? "inset-x-0 border-y border-line shadow-overlay"
                         : cn(
-                            "mt-px rounded-lg border border-line shadow-overlay",
-                            key === "industries" ? "left-0 w-[28rem]" : "left-0 w-[22rem]",
+                            // Opens leftwards below xl, where opening rightwards runs off screen.
+                            "right-0 mt-px rounded-lg border border-line shadow-overlay xl:right-auto xl:left-0",
+                            key === "industries" ? "w-[28rem]" : "w-[22rem]",
                           ),
                     )}
                   >
@@ -269,7 +273,18 @@ export function DesktopNav({ nav, className }: { nav: NavModel; className?: stri
                       <MenuList links={nav.industries} footer={allIndustriesLink} columns={2} />
                     )}
                     {key === "resources" && (
-                      <MenuList links={nav.resources} footer={allResourcesLink} />
+                      <>
+                        <MenuList links={nav.resources} footer={allResourcesLink} />
+                        {/* The header's own button for this is hidden below xl. */}
+                        <div className="border-t border-line p-2 xl:hidden">
+                          <Link
+                            href={vendorsLink.href}
+                            className="block rounded-md px-3 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-alt"
+                          >
+                            {vendorsLink.label}
+                          </Link>
+                        </div>
+                      </>
                     )}
                   </motion.div>
                 )}

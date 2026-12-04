@@ -5,12 +5,15 @@
  * its argument is treated as unknown data whatever its TypeScript type says,
  * and every refusal is returned (never thrown) with a message the page can show.
  */
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getProduct } from "@/lib/data";
 import { findOrderLinesProblem, MAX_ORDER_LINES, ORDER_LINES_MESSAGES } from "@/lib/orders/limits";
 import { computeOrderTotals, DEMO_COUPON_CODE, demoUnitPriceCents } from "@/lib/orders/pricing";
+import { withoutCustomer } from "@/lib/orders/redact";
 import { orderStore } from "@/lib/orders/store";
-import type { OrderItem, PaymentMethod } from "@/lib/orders/types";
+import type { Order, OrderItem, PaymentMethod, PaymentOutcome } from "@/lib/orders/types";
+import { simulatePayment } from "@/lib/payments/simulate";
 import { checkoutSchema, HONEYPOT_ERROR, HONEYPOT_FIELD, type CheckoutValues } from "@/lib/validation";
 
 export interface CreateOrderRequest {
@@ -22,13 +25,27 @@ export interface CreateOrderRequest {
 
 export type CreateOrderResult = { ok: true; orderId: string } | { ok: false; error: string };
 
+export interface PayOrderRequest {
+  orderId: string;
+  /** Only a proposal: `lib/payments/simulate.ts` decides the outcome. */
+  requestedOutcome: PaymentOutcome;
+}
+
+/** The returned order carries no customer details (see `lib/orders/redact.ts`). */
+export type PayOrderResult = { ok: true; order: Order } | { ok: false; error: string };
+
 const PAYMENT_METHODS = ["paypal", "razorpay"] as const satisfies readonly PaymentMethod[];
 const MAX_COUPON_LENGTH = 64;
 const MAX_SLUG_LENGTH = 100;
+const PAYMENT_OUTCOMES = ["success", "failure"] as const satisfies readonly PaymentOutcome[];
+const MAX_ORDER_ID_LENGTH = 64;
 
 const INVALID_REQUEST = "We couldn't read that order. Reload the page and try again.";
 const UNKNOWN_PRODUCT = "A product in your cart is no longer available. Review your cart and try again.";
 const SAVE_FAILED = "We couldn't save your demo order. Please try again.";
+const INVALID_PAYMENT = "We couldn't read that demo payment. Reload the page and try again.";
+const ORDER_NOT_FOUND = "Order not found.";
+const PAYMENT_NOT_SAVED = "We couldn't record your demo payment. Please try again.";
 
 // Only the keys named here are read: a client-sent price, name or total is dropped.
 const requestSchema = z.object({
@@ -40,7 +57,12 @@ const requestSchema = z.object({
 
 const linesSchema = z.array(z.object({ slug: z.string().max(MAX_SLUG_LENGTH), quantity: z.number() }));
 
-function refuse(error: string): CreateOrderResult {
+const paymentSchema = z.object({
+  orderId: z.string().min(1).max(MAX_ORDER_ID_LENGTH),
+  requestedOutcome: z.enum(PAYMENT_OUTCOMES),
+});
+
+function refuse(error: string): { ok: false; error: string } {
   return { ok: false, error };
 }
 
@@ -93,5 +115,37 @@ export async function createOrderAction(input: CreateOrderRequest): Promise<Crea
   } catch (error) {
     console.error("createOrderAction: the demo order could not be saved", error);
     return refuse(SAVE_FAILED);
+  }
+}
+
+/**
+ * Runs one simulated payment for an order. The client names the order and
+ * proposes a scenario; the server runs it through the simulator and stores the
+ * result. An order that already succeeded is returned as it is.
+ */
+export async function payOrderAction(input: PayOrderRequest): Promise<PayOrderResult> {
+  const request = paymentSchema.safeParse(input);
+  if (!request.success) return refuse(INVALID_PAYMENT);
+  const { orderId, requestedOutcome } = request.data;
+
+  try {
+    const order = await orderStore.getOrder(orderId);
+    if (!order) return refuse(ORDER_NOT_FOUND);
+    if (order.paymentStatus === "demo_success") return { ok: true, order: withoutCustomer(order) };
+
+    const method = order.paymentMethod;
+    const { outcome, transactionRef, processedAt } = simulatePayment({ method, requestedOutcome });
+    const succeeded = outcome === "success";
+    const updated = await orderStore.recordPaymentAttempt(
+      order.id,
+      { id: randomUUID(), method, outcome, transactionRef, processedAt },
+      succeeded ? "demo_success" : "demo_failed",
+      succeeded ? "processing" : "awaiting_payment",
+    );
+    if (!updated) return refuse(ORDER_NOT_FOUND);
+    return { ok: true, order: withoutCustomer(updated) };
+  } catch (error) {
+    console.error("payOrderAction: the demo payment could not be recorded", error);
+    return refuse(PAYMENT_NOT_SAVED);
   }
 }

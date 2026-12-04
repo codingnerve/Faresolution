@@ -194,6 +194,11 @@ export function createOrderStore(baseDir: string) {
     });
   }
 
+  /**
+   * Appends an attempt and sets both statuses. A succeeded order is final: it
+   * is returned untouched and nothing is written. The check runs under the
+   * write lock, so of several concurrent successes only the first is kept.
+   */
   async function recordPaymentAttempt(
     id: string,
     attempt: PaymentAttempt,
@@ -204,6 +209,7 @@ export function createOrderStore(baseDir: string) {
       const orders = await readAll();
       const index = orders.findIndex((order) => order.id === id);
       if (index === -1) return null;
+      if (orders[index].paymentStatus === "demo_success") return orders[index];
       const updated: Order = {
         ...orders[index],
         paymentAttempts: [...orders[index].paymentAttempts, attempt],

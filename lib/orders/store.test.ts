@@ -109,4 +109,20 @@ describe("order store", () => {
     );
     expect((await store.listOrders()).length).toBe(10);
   });
+
+  it("never appends to an order that already succeeded, even when attempts arrive concurrently", async () => {
+    const created = await store.createOrder({ customer: CUSTOMER, items: ITEMS, couponCode: null, subtotalCents: 2000, discountCents: 0, taxCents: 160, totalCents: 2160, paymentMethod: "paypal" });
+    const attempt = (id: string) => ({ id, method: "paypal" as const, outcome: "success" as const, transactionRef: id, processedAt: new Date().toISOString() });
+    const results = await Promise.all(
+      Array.from({ length: 10 }, (_, i) => store.recordPaymentAttempt(created.id, attempt(`a${i}`), "demo_success", "processing")),
+    );
+    const stored = await store.getOrder(created.id);
+    expect(stored?.paymentAttempts.map((a) => a.id)).toEqual(["a0"]);
+    for (const result of results) expect(result).toEqual(stored);
+
+    // A late failure changes nothing either.
+    const late = await store.recordPaymentAttempt(created.id, { ...attempt("late"), outcome: "failure" }, "demo_failed", "awaiting_payment");
+    expect(late).toEqual(stored);
+    expect(await store.getOrder(created.id)).toEqual(stored);
+  });
 });

@@ -1,0 +1,99 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { PaymentPanel } from "@/components/checkout/PaymentPanel";
+import { FormAlert, fixFieldsTitle } from "@/components/forms/fields";
+import { payOrderAction } from "@/lib/orders/actions";
+import type { Order, PaymentOutcome } from "@/lib/orders/types";
+
+const FAILED = "Payment failed (demo). Nothing was charged, and you can try again.";
+const UNREACHABLE = "We couldn't reach the demo checkout. Check your connection and try again.";
+
+/** Runs the simulation for an unpaid order and moves on once the server says it succeeded. */
+export function PaymentView({ order }: { order: Order }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  /** Where a just-paid order continues; set until the browser gets there. */
+  const [nextPath, setNextPath] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  const visible = useRef(true);
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  // Cache Components hides this page on navigation instead of unmounting it, so
+  // a return visit must not still be showing the last attempt's result.
+  useLayoutEffect(() => {
+    visible.current = true;
+    return () => {
+      visible.current = false;
+      setNextPath(null);
+      setError(null);
+    };
+  }, []);
+
+  // The pressed button was disabled while paying, which drops keyboard focus: put it on the result.
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
+
+  const simulate = (requestedOutcome: PaymentOutcome) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    // Cleared first, so a second identical failure is announced again.
+    setError(null);
+    startTransition(async () => {
+      try {
+        const result = await payOrderAction({ orderId: order.id, requestedOutcome });
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+        if (result.order.paymentStatus !== "demo_success") {
+          setError(FAILED);
+          return;
+        }
+        // Someone who has already left this page is not pulled onward.
+        if (!visible.current) return;
+        setNextPath(result.order.confirmationPath);
+        router.push(result.order.confirmationPath);
+      } catch {
+        setError(UNREACHABLE);
+      } finally {
+        inFlight.current = false;
+      }
+    });
+  };
+
+  if (nextPath) {
+    return (
+      <p role="status" className="type-body text-ink">
+        Demo payment recorded.{" "}
+        <Link href={nextPath} className="rounded-xs text-blue-ink underline underline-offset-2 hover:text-navy">
+          Continue to your order confirmation
+        </Link>
+        .
+      </p>
+    );
+  }
+
+  return (
+    <>
+      <div ref={errorRef} tabIndex={-1} className={error ? "mb-6 rounded-lg" : undefined}>
+        <FormAlert
+          showSummary={false}
+          items={[]}
+          summaryTitle={(count) => fixFieldsTitle(count, "continuing")}
+          retryMessage={error}
+          fieldHref={(name) => `#${name}`}
+          onJump={() => {}}
+        />
+      </div>
+      <PaymentPanel order={order} onSimulate={simulate} pending={pending} />
+      <p role="status" className="type-meta mt-3">
+        {pending ? "Processing demo payment…" : null}
+      </p>
+    </>
+  );
+}

@@ -94,6 +94,8 @@ describe("buildSitemapEntries", () => {
       expect(has(path), path).toBe(false);
     }
     expect(paths.some((p) => p.startsWith("/reviews/write/"))).toBe(false);
+    // One order's pages (payment, confirmation) are never listed.
+    expect(paths.some((p) => /^\/(checkout|order-confirmation)(\/|$)/.test(p))).toBe(false);
     expect(paths.some((p) => /\/products\/[^/]+\/(reviews|screenshots)$/.test(p))).toBe(false);
   });
 

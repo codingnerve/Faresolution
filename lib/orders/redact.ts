@@ -1,7 +1,9 @@
 /**
- * What of an order may go to the browser. The payment step shows the amount,
- * method and status, never who ordered, so the customer's details stay on the
- * server: an order id alone must not be enough to read them back.
+ * What of an order the payment step may send to the browser. It shows the
+ * amount, method and status, never who ordered, so the pay page's props and
+ * `payOrderAction`'s result leave the customer's details on the server.
+ * The confirmation page does show them, reading the store itself: there the
+ * order id, a random UUID, acts as the link's secret.
  */
 import type { Order } from "@/lib/orders/types";
 

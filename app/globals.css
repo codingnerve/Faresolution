@@ -273,6 +273,18 @@
   }
 }
 
+/*
+ * Printing a demo order record drops the site chrome around it (header, footer,
+ * compare tray, toasts). Scoped to a page marked `data-demo-record-page`; the
+ * inline-style test ignores a copy Cache Components keeps hidden after you
+ * navigate away, so other pages print as before.
+ */
+@media print {
+  body:has(> main > [data-demo-record-page]:not([style*="display: none"])) > :not(main) {
+    display: none !important;
+  }
+}
+
 @layer base {
   :root {
     color-scheme: light;

@@ -3,24 +3,45 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { CardPaymentForm } from "@/components/checkout/CardPaymentForm";
 import { PaymentPanel } from "@/components/checkout/PaymentPanel";
+import { PaymentSummary } from "@/components/checkout/PaymentSummary";
 import { FormAlert, fixFieldsTitle } from "@/components/forms/fields";
 import { payOrderAction, type PayOrderResult } from "@/lib/orders/actions";
 import { hasUsedAllPaymentAttempts, isClosedToPayment, PAYMENT_LIMIT_MESSAGE } from "@/lib/orders/limits";
 import type { Order, PaymentOutcome } from "@/lib/orders/types";
 
-const FAILED = "Payment failed (demo). Nothing was charged, and you can try again.";
-const FAILED_LAST = `Payment failed (demo). Nothing was charged. ${PAYMENT_LIMIT_MESSAGE}`;
+const FAILED = "Payment failed (demo). Nothing was charged";
+const DECLINED = "The test card was declined. Nothing was charged";
 const UNREACHABLE = "We couldn't reach the demo checkout. Check your connection and try again.";
 
+/** How long the processing steps stay up at least, so a fast answer does not flash past. */
+export const MIN_PROCESSING_MS = 1500;
+
+type PaymentStep = { confirmationPath: string } | { error: string; exhausted: boolean };
+
 /** What the page does with the server's answer: move on, or say what happened and whether another try is left. */
-export function nextPaymentStep(
-  result: PayOrderResult,
-): { confirmationPath: string } | { error: string; exhausted: boolean } {
+export function nextPaymentStep(result: PayOrderResult): PaymentStep {
   if (!result.ok) return { error: result.error, exhausted: result.error === PAYMENT_LIMIT_MESSAGE };
   if (isClosedToPayment(result.order)) return { confirmationPath: result.order.confirmationPath };
   const exhausted = hasUsedAllPaymentAttempts(result.order);
-  return { error: exhausted ? FAILED_LAST : FAILED, exhausted };
+  const failed = result.order.paymentMethod === "card" ? DECLINED : FAILED;
+  return { error: exhausted ? `${failed}. ${PAYMENT_LIMIT_MESSAGE}` : `${failed}, and you can try again.`, exhausted };
+}
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * The pay page's only request: the order id and the proposed outcome, nothing
+ * else (no card details exist here to send). Resolves no sooner than `minimumMs`.
+ */
+export async function requestPayment(
+  orderId: string,
+  requestedOutcome: PaymentOutcome,
+  minimumMs = MIN_PROCESSING_MS,
+): Promise<PaymentStep> {
+  const [result] = await Promise.all([payOrderAction({ orderId, requestedOutcome }), wait(minimumMs)]);
+  return nextPaymentStep(result);
 }
 
 /** Runs the simulation for an unpaid order and moves on once the server says it succeeded or is pending. */
@@ -61,7 +82,7 @@ export function PaymentView({ order }: { order: Order }) {
     setError(null);
     startTransition(async () => {
       try {
-        const step = nextPaymentStep(await payOrderAction({ orderId: order.id, requestedOutcome }));
+        const step = await requestPayment(order.id, requestedOutcome);
         if ("error" in step) {
           setError(step.error);
           if (step.exhausted) setUsedUp(true);
@@ -92,21 +113,31 @@ export function PaymentView({ order }: { order: Order }) {
   }
 
   return (
-    <>
-      <div ref={errorRef} tabIndex={-1} className={message ? "mb-6 rounded-lg" : undefined}>
-        <FormAlert
-          showSummary={false}
-          items={[]}
-          summaryTitle={(count) => fixFieldsTitle(count, "continuing")}
-          retryMessage={message}
-          fieldHref={(name) => `#${name}`}
-          onJump={() => {}}
-        />
+    // The summary comes first, so it sits above the payment on narrow screens and beside it on wide ones.
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start xl:gap-12">
+      <PaymentSummary order={order} className="lg:sticky lg:top-[calc(var(--header-h)+1.5rem)] lg:col-start-2 lg:row-start-1" />
+      <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+        <div ref={errorRef} tabIndex={-1} className={message ? "mb-6 rounded-lg" : undefined}>
+          <FormAlert
+            showSummary={false}
+            items={[]}
+            summaryTitle={(count) => fixFieldsTitle(count, "continuing")}
+            retryMessage={message}
+            fieldHref={(name) => `#${name}`}
+            onJump={() => {}}
+          />
+        </div>
+        {order.paymentMethod === "card" ? (
+          <CardPaymentForm amountCents={order.totalCents} onSimulate={simulate} pending={pending} exhausted={exhausted} />
+        ) : (
+          <>
+            <PaymentPanel order={order} onSimulate={simulate} pending={pending} exhausted={exhausted} />
+            <p role="status" className="type-meta mt-3">
+              {pending ? "Processing demo payment…" : null}
+            </p>
+          </>
+        )}
       </div>
-      <PaymentPanel order={order} onSimulate={simulate} pending={pending} exhausted={exhausted} />
-      <p role="status" className="type-meta mt-3">
-        {pending ? "Processing demo payment…" : null}
-      </p>
-    </>
+    </div>
   );
 }

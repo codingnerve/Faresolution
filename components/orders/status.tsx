@@ -3,7 +3,11 @@ import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import type { FulfillmentStatus, PaymentMethod, PaymentStatus } from "@/lib/orders/types";
 import { cn } from "@/lib/utils";
 
-export const METHOD_LABELS: Record<PaymentMethod, string> = { paypal: "PayPal (demo)", razorpay: "Razorpay (demo)" };
+export const METHOD_LABELS: Record<PaymentMethod, string> = {
+  card: "Test card",
+  paypal: "PayPal (demo)",
+  razorpay: "Razorpay (demo)",
+};
 
 /** In the order the admin's status filter offers them. */
 export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {

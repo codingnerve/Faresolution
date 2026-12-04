@@ -20,7 +20,7 @@ export function generateOrderReference(): string {
   return `FR-${randomBase36(6)}-${randomBase36(4)}`;
 }
 
-/** Demo transaction reference in the form `DEMO-PAYPAL-<12 hex>` or `DEMO-RAZORPAY-<12 hex>`. */
+/** Demo transaction reference in the form `DEMO-CARD-<12 hex>`, `DEMO-PAYPAL-<12 hex>` or `DEMO-RAZORPAY-<12 hex>`. */
 export function generateTransactionRef(method: PaymentMethod): string {
   const prefix = method.toUpperCase();
   return `DEMO-${prefix}-${randomBytes(6).toString("hex")}`;

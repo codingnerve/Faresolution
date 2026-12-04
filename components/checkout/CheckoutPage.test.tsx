@@ -81,23 +81,26 @@ describe("CheckoutForm", () => {
     }
   });
 
-  it("offers PayPal and Razorpay as one radio choice, each labelled as simulated", () => {
+  it("offers a test card (chosen first), PayPal and Razorpay as one radio choice, each labelled as simulated", () => {
     const html = form();
     const radios = inputs(html).filter((tag) => tag.includes('type="radio"'));
-    expect(radios.map((tag) => tag.match(/value="([^"]+)"/)?.[1])).toEqual(["paypal", "razorpay"]);
+    expect(radios.map((tag) => tag.match(/value="([^"]+)"/)?.[1])).toEqual(["card", "paypal", "razorpay"]);
     expect(new Set(radios.map((tag) => tag.match(/name="([^"]+)"/)?.[1])).size).toBe(1);
-    expect(radios.filter((tag) => tag.includes('checked=""'))).toHaveLength(1);
+    expect(radios.filter((tag) => tag.includes('checked=""'))).toEqual([expect.stringContaining('value="card"')]);
+    expect(html.match(/>Simulated</g)).toHaveLength(3);
     expect(html).toContain('src="/logos/paypal.svg"');
     expect(html).toContain("Razorpay");
     expect(html).toContain("Simulated");
   });
 
-  it("asks for no card, bank or password details", () => {
+  it("asks for no card, bank or password details: test cards are entered on the payment step", () => {
     const html = form();
     const allowed = ["text", "email", "tel", "radio"];
     for (const tag of inputs(html)) expect(allowed).toContain(tag.match(/type="([^"]+)"/)?.[1]);
     expect(html).not.toMatch(/autoComplete="cc-|current-password|new-password/i);
-    expect(inputs(html).join(" ")).not.toMatch(/card|cvv|cvc|iban|password|account/i);
+    // The "card" radio's value names the method, not a field for card details.
+    const fields = inputs(html).filter((tag) => !tag.includes('type="radio"'));
+    expect(fields.join(" ")).not.toMatch(/card|cvv|cvc|iban|password|account/i);
   });
 
   it("carries a hidden honeypot and says by the button that this is a demo", () => {

@@ -63,7 +63,7 @@ export interface ResolvePaymentRequest {
 
 export type ResolvePaymentResult = { ok: true } | { ok: false; error: string };
 
-const PAYMENT_METHODS = ["paypal", "razorpay"] as const satisfies readonly PaymentMethod[];
+const PAYMENT_METHODS = ["card", "paypal", "razorpay"] as const satisfies readonly PaymentMethod[];
 const MAX_COUPON_LENGTH = 64;
 const MAX_SLUG_LENGTH = 100;
 const PAYMENT_OUTCOMES = ["success", "failure", "pending"] as const satisfies readonly PaymentOutcome[];

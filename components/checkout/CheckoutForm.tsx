@@ -1,9 +1,11 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { CreditCard } from "lucide-react";
 import Image from "next/image";
 import { useId, useState, type ReactNode } from "react";
 import { get, useForm, type FieldErrors, type Path } from "react-hook-form";
+import { MastercardMark, VisaMark } from "@/components/checkout/CardBrandMarks";
 import { Field, FormAlert, HoneypotInput, describedBy, fixFieldsTitle, inputClass } from "@/components/forms/fields";
 import { Button } from "@/components/ui/Button";
 import type { PaymentMethod } from "@/lib/orders/types";
@@ -47,6 +49,19 @@ const ALL_FIELDS = [...CONTACT_FIELDS, ...ADDRESS_FIELDS];
 
 const PAYMENT_OPTIONS: { value: PaymentMethod; mark: ReactNode }[] = [
   {
+    value: "card",
+    mark: (
+      <>
+        <CreditCard aria-hidden="true" className="size-5 shrink-0 text-navy" strokeWidth={1.75} />
+        <span className="text-sm font-semibold text-navy">Card</span>
+        <span className="flex items-center gap-1.5 pl-1">
+          <VisaMark className="text-[0.8125rem] text-blue-ink" />
+          <MastercardMark className="h-4" />
+        </span>
+      </>
+    ),
+  },
+  {
     value: "paypal",
     mark: (
       <>
@@ -80,13 +95,14 @@ type CheckoutFormProps = {
 
 /**
  * Contact details, billing address and the demo payment method. It never asks
- * for card, bank or password details: payment is simulated on a later step.
+ * for card, bank or password details: payment is simulated on a later step,
+ * where a card order takes only the listed test card numbers.
  */
 export function CheckoutForm({ onSubmit, pending }: CheckoutFormProps) {
   const id = useId();
   const fieldId = (name: string) => `${id}-${name.replace(".", "-")}`;
   const errorId = (name: string) => `${fieldId(name)}-error`;
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("paypal");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("card");
   const [retryNeeded, setRetryNeeded] = useState(false);
 
   const {
@@ -178,9 +194,10 @@ export function CheckoutForm({ onSubmit, pending }: CheckoutFormProps) {
       <fieldset className="min-w-0" aria-describedby={`${id}-payment-help`}>
         <legend className="type-h3 mb-1 text-navy">Payment method</legend>
         <p id={`${id}-payment-help`} className="type-meta mb-3">
-          Simulated for this demo: neither provider is contacted and nothing is charged.
+          All three are simulated: no payment provider is contacted and nothing is charged. Card payments take test
+          card numbers only.
         </p>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3">
           {PAYMENT_OPTIONS.map((option) => (
             <label
               key={option.value}

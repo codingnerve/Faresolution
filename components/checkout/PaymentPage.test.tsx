@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PaymentPanel } from "@/components/checkout/PaymentPanel";
+import { PaymentSummary } from "@/components/checkout/PaymentSummary";
 import type { Order } from "@/lib/orders/types";
 import { brandedTitle, MAX_TITLE_LENGTH } from "@/lib/seo";
 
@@ -95,6 +96,38 @@ describe("PaymentPanel", () => {
 
   it("shows a free order as $0.00", () => {
     expect(panel({ subtotalCents: 0, taxCents: 0, totalCents: 0 })).toContain("$0.00");
+  });
+});
+
+describe("PaymentSummary", () => {
+  it("lists the items, discount, tax and total, and nothing about the customer", () => {
+    const html = renderToStaticMarkup(
+      <PaymentSummary
+        order={{
+          ...ORDER,
+          items: [
+            { productSlug: "hubspot-crm", productName: "HubSpot CRM", unitPriceCents: 1500, quantity: 2 },
+            { productSlug: "notion", productName: "Notion", unitPriceCents: 1000, quantity: 1 },
+          ],
+          couponCode: "DEMO10",
+          subtotalCents: 4000,
+          discountCents: 400,
+          taxCents: 288,
+          totalCents: 3888,
+        }}
+      />,
+    );
+    for (const text of ["Order summary", "FR-ABC123-XY12", "HubSpot CRM", "2 × $15.00", "$30.00", "Notion", "$40.00"]) {
+      expect(html).toContain(text);
+    }
+    expect(html).toMatch(/Discount \(DEMO10\)<\/dt><dd[^>]*>−\$4\.00</);
+    expect(html).toMatch(/Tax \(8%\)<\/dt><dd[^>]*>\$2\.88</);
+    expect(html).toMatch(/Total due<\/dt><dd[^>]*>\$38\.88</);
+    for (const detail of ["Jamie", "jamie@example.com", "Main St"]) expect(html).not.toContain(detail);
+  });
+
+  it("has no discount row without a discount", () => {
+    expect(renderToStaticMarkup(<PaymentSummary order={ORDER} />)).not.toContain("Discount");
   });
 });
 

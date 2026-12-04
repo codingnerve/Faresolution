@@ -26,7 +26,8 @@ export interface OrderItem {
   quantity: number;
 }
 
-export type PaymentMethod = "paypal" | "razorpay";
+/** "card": the test-card form, which accepts only publicly known test numbers. All three are simulated. */
+export type PaymentMethod = "card" | "paypal" | "razorpay";
 export type PaymentOutcome = "success" | "failure" | "pending";
 /** "pending": no payment submitted yet. "demo_pending": one was submitted and is waiting for the admin to confirm it. */
 export type PaymentStatus = "pending" | "demo_pending" | "demo_success" | "demo_failed";

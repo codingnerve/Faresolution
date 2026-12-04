@@ -9,7 +9,7 @@ import type { Order, PaymentMethod, PaymentOutcome } from "@/lib/orders/types";
 import { cn } from "@/lib/utils";
 
 /** Looks only: both methods run the same simulation and neither provider is contacted. */
-const PROVIDERS: Record<PaymentMethod, { mark: ReactNode; stripe: string; payButton: string }> = {
+const PROVIDERS: Record<Exclude<PaymentMethod, "card">, { mark: ReactNode; stripe: string; payButton: string }> = {
   paypal: {
     mark: (
       <>
@@ -42,13 +42,14 @@ type PaymentPanelProps = {
 };
 
 /**
- * The demo payment screen for one order: the amount and three simulation
- * controls. It has no input fields at all, so there is nowhere to type card,
- * bank or password details.
+ * The demo payment screen for a PayPal or Razorpay order: the amount and three
+ * simulation controls. It has no input fields at all, so there is nowhere to
+ * type card, bank or password details. A card order uses `CardPaymentForm`.
  */
 export function PaymentPanel({ order, onSimulate, pending, exhausted = false }: PaymentPanelProps) {
   const headingId = useId();
   const testingId = useId();
+  if (order.paymentMethod === "card") return null;
   const provider = PROVIDERS[order.paymentMethod];
   return (
     <section

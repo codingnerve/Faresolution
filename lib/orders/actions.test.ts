@@ -38,6 +38,14 @@ describe("createOrderAction", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("accepts a test card order", async () => {
+    const { createOrderAction } = await import("./actions");
+    const result = await createOrderAction({
+      items: [{ slug: "hubspot-crm", quantity: 1 }], couponCode: null, customer: CUSTOMER, paymentMethod: "card",
+    });
+    expect(result.ok).toBe(true);
+  });
+
   it("rejects an empty cart", async () => {
     const { createOrderAction } = await import("./actions");
     const result = await createOrderAction({ items: [], couponCode: null, customer: CUSTOMER, paymentMethod: "paypal" });

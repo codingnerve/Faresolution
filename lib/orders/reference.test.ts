@@ -14,6 +14,7 @@ describe("generateTransactionRef", () => {
   it("prefixes by method and is unique across calls", () => {
     expect(generateTransactionRef("paypal")).toMatch(/^DEMO-PAYPAL-[0-9a-f]{12}$/);
     expect(generateTransactionRef("razorpay")).toMatch(/^DEMO-RAZORPAY-[0-9a-f]{12}$/);
+    expect(generateTransactionRef("card")).toMatch(/^DEMO-CARD-[0-9a-f]{12}$/);
     expect(generateTransactionRef("paypal")).not.toBe(generateTransactionRef("paypal"));
   });
 });

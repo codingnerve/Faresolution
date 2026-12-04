@@ -43,19 +43,20 @@ export default function PayPage({ params }: PageProps<"/checkout/pay/[orderId]">
   return (
     <>
       <header className="border-b border-line bg-surface-alt">
-        <Container width="narrow" className="py-8 sm:py-12">
+        <Container className="py-8 sm:py-12">
           <Breadcrumbs
             items={[{ label: "Home", href: "/" }, { label: "Demo cart", href: "/cart" }, { label: title }]}
           />
           <p className="type-label mt-6">Test mode</p>
           <h1 className="type-h1 mt-2 text-navy">{title}</h1>
-          <p className="type-body mt-3 text-subtle">
-            Choose how this test should end. There is no real payment: nothing is charged or delivered.
+          <p className="type-body mt-3 max-w-2xl text-subtle">
+            This is a test checkout. There is no real payment: nothing is charged or delivered, and no real card is
+            ever needed.
           </p>
         </Container>
       </header>
 
-      <Container width="narrow" className="py-10 sm:py-14">
+      <Container className="py-10 sm:py-14">
         <Suspense fallback={<p className="type-body text-subtle">Loading your demo order&hellip;</p>}>
           <PayOrder params={params} />
         </Suspense>

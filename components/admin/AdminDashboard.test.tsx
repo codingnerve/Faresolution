@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MAX_STORED_ORDERS } from "@/lib/orders/limits";
 import type { CreateOrderInput } from "@/lib/orders/store";
 import type { PaymentOutcome } from "@/lib/orders/types";
 
@@ -129,6 +130,24 @@ describe("admin dashboard", () => {
     expect(html).toContain("Distinct email addresses");
     expect(html).toContain("No money was charged");
     expect(html).not.toMatch(/revenue|earnings|income/i);
+  });
+
+  it("does not present the figures as all-time, since old orders are dropped", async () => {
+    const { Page } = await load();
+    const html = await render(Page);
+    expect(html).toContain("The demo orders currently kept, counted when this page loaded");
+    expect(html).toContain(`at most ${MAX_STORED_ORDERS}`);
+    expect(html).toContain("not all-time totals");
+    expect(html).not.toContain("All orders saved");
+    expect(html).not.toContain("Every test order");
+    expect(html).not.toContain("across all demo orders");
+  });
+
+  it("says a successful retry only takes an order out of the failed count", async () => {
+    const { Page } = await load();
+    const html = await render(Page);
+    expect(html).toContain("a successful retry takes the order out of this count");
+    expect(html).not.toContain("removes the order");
   });
 });
 

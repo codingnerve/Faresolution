@@ -176,4 +176,13 @@ describe("/checkout page", () => {
     expect(html).toContain("No real payment");
     expect(html).toContain("order store on our server");
   });
+
+  it("says plainly who can see the details, and links to the privacy policy", () => {
+    const html = renderToStaticMarkup(<CheckoutPage />);
+    const notice = html.match(/<aside[^>]*aria-label="About this checkout"[\s\S]*?<\/aside>/)?.[0] ?? "";
+    expect(notice.replace(/&#x27;/g, "'")).toContain(
+      "Anyone who has your order’s link can see the name, email address and billing address on it.",
+    );
+    expect(notice).toMatch(/<a[^>]*href="\/privacy"[^>]*>privacy policy<\/a>/);
+  });
 });

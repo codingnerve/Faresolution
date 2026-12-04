@@ -3,6 +3,7 @@ import { StatTile } from "@/components/admin/StatTile";
 import { Container } from "@/components/ui/Container";
 import { requireAdmin } from "@/lib/admin/require-admin";
 import { formatCents } from "@/lib/orders/format";
+import { MAX_STORED_ORDERS } from "@/lib/orders/limits";
 import { orderStore } from "@/lib/orders/store";
 
 // noindex comes from the layout.
@@ -18,18 +19,20 @@ export default async function AdminDashboardPage() {
     <Container className="py-8 sm:py-12">
       <h1 className="type-h1 text-navy">Demo order dashboard</h1>
       <p className="type-body mt-3 text-subtle">
-        All orders saved by the demo checkout, counted when this page loaded. They are test data.
+        The demo orders currently kept, counted when this page loaded. They are test data. The store holds at most{" "}
+        {MAX_STORED_ORDERS} and drops the oldest unpaid ones first, then the oldest others, as new ones arrive, so these
+        are not all-time totals.
       </p>
       <dl className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatTile
           label="Total demo orders"
           value={count.format(stats.totalOrders)}
-          hint="Every test order, whatever its payment status."
+          hint="Test orders currently kept, whatever their payment status."
         />
         <StatTile
           label="Total demo customers"
           value={count.format(stats.totalCustomers)}
-          hint="Distinct email addresses across all demo orders, paid or not."
+          hint="Distinct email addresses across the kept demo orders, paid or not."
         />
         <StatTile
           label="Successful demo transactions"
@@ -41,7 +44,7 @@ export default async function AdminDashboardPage() {
           label="Failed demo orders"
           value={count.format(stats.failedTransactions)}
           tone="danger"
-          hint="Orders whose latest demo payment failed. Repeat failures count once; a successful retry removes the order."
+          hint="Orders whose latest demo payment failed. Repeat failures count once; a successful retry takes the order out of this count."
         />
         <StatTile
           label="Pending demo orders"
@@ -52,7 +55,7 @@ export default async function AdminDashboardPage() {
         <StatTile
           label="Total demo sales value"
           value={formatCents(stats.totalDemoSalesCents)}
-          hint="Order totals, after discount and with tax, of successful demo orders. No money was charged."
+          hint="Order totals, after discount and with tax, of the successful demo orders kept. No money was charged."
         />
       </dl>
     </Container>

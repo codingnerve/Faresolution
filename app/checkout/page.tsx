@@ -1,5 +1,6 @@
 import { Info } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { CheckoutView } from "@/components/checkout/CheckoutView";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { Container } from "@/components/ui/Container";
@@ -32,7 +33,12 @@ export default function CheckoutPage() {
             <p>
               <span className="font-medium text-ink">This is a test.</span> No real payment is taken: prices are
               simulated and nothing is charged or delivered. The details you enter are saved in this demo&rsquo;s order
-              store on our server, so made-up details are fine. We never ask for card, bank or password details.
+              store on our server, so made-up details are fine. Anyone who has your order&rsquo;s link can see the
+              name, email address and billing address on it. We never ask for card, bank or password details. Read our{" "}
+              <Link href="/privacy" className="rounded-xs text-blue-ink underline underline-offset-2 hover:text-navy">
+                privacy policy
+              </Link>
+              .
             </p>
           </aside>
         </Container>

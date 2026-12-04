@@ -58,7 +58,9 @@ Placing an order saves the name, email address, phone number and billing
 address on the server in `.data/orders.json` (gitignored). The checkout never
 asks for card, bank or password details, PayPal and Razorpay are not contacted,
 and prices are demo prices worked out by `lib/orders/pricing.ts`, not vendor
-quotes. The coupon code `DEMO10` takes 10% off.
+quotes. The coupon code `DEMO10` takes 10% off. The store keeps at most 500
+orders (the oldest unpaid ones are dropped first, then the oldest others) and
+one order takes at most 10 simulated payments.
 
 To configure, copy `.env.example` to `.env.local` (gitignored) and fill it in:
 
@@ -296,10 +298,20 @@ and request-time comparison pages need a server.
   under the directory the server is started from. Set `ORDERS_DATA_DIR` to a
   directory that survives redeploys and that only the app's user can read. The
   file is plain, unencrypted JSON holding **personal data** (names, email
-  addresses, phone numbers, billing addresses). It grows without bound: there is
-  **no deletion path** and **no rate limit** on creating orders or on payment
-  attempts. To remove someone's details, stop the server, edit the file and
-  start it again; check backups and any leftover `orders.json.*.tmp` files too.
+  addresses, phone numbers, billing addresses). The app creates the directory
+  with mode `0700` and writes the file with mode `0600`; a directory that
+  already exists keeps its permissions, so tighten it yourself.
+- **Order limits.** The store keeps at most 500 orders (`MAX_STORED_ORDERS` in
+  `lib/orders/limits.ts`). Creating one beyond that drops the oldest orders
+  without a successful demo payment first, then the oldest successful ones, so
+  a dropped order's links stop working and the admin totals cover only what is
+  kept. An order records at most 10 payments (`MAX_PAYMENT_ATTEMPTS`).
+- **No rate limit, no time-based deletion.** Anyone can create orders as fast
+  as the server answers, which pushes older ones (waiting unpaid ones first) out
+  of the store. Add a per-IP `limit_req` in nginx on `POST` requests. There is
+  no button for deleting one order: to remove someone's details, stop the
+  server, edit the file and start it again; check backups too, and any
+  `orders.json.*.tmp` file left by a crash in mid-write.
 - **Order links are secrets.** Anyone with an order's payment or confirmation
   URL can reach the customer's name, email address and billing address, and
   those URLs appear in access logs.
@@ -357,8 +369,8 @@ origin (`https://faresolution.com`) is a constant, `SITE_URL` in
   320px; the page itself does not scroll.
 - The legal pages (`/privacy`, `/terms`) have marked placeholders for the
   operator's legal name, address, hosting details and contacts, and for the
-  retention period and legal basis of demo orders.
-- Demo orders have no deletion tool, retention limit or rate limit (see
+  legal basis of demo orders.
+- Demo orders have no deletion tool, time-based retention or rate limit (see
   [Running the demo checkout on a server](#running-the-demo-checkout-on-a-server)).
 - The product profile's "at a glance" aside is not sticky: it is taller than
   a typical laptop viewport minus the header and tab bar, so a sticky aside

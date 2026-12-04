@@ -13,6 +13,7 @@ import {
   type LegalSection,
 } from "@/components/company/LegalDocument";
 import type { FaqItem } from "@/lib/data/types";
+import { MAX_STORED_ORDERS } from "@/lib/orders/limits";
 import { buildMetadata } from "@/lib/seo";
 import { OWNER_CONTACT } from "@/lib/site";
 
@@ -253,12 +254,7 @@ const SECTIONS: LegalSection[] = [
             { title: "Browser storage", body: "kept until you clear it or remove items yourself. Form entries are capped at the latest 100; older ones are removed automatically." },
             {
               title: "Demo orders",
-              body: (
-                <>
-                  saved on our server. The site does not delete them automatically and has no button for deleting one.{" "}
-                  <Placeholder>retention period for demo orders</Placeholder>
-                </>
-              ),
+              body: `saved on our server. The demo store keeps at most ${MAX_STORED_ORDERS} orders and removes the oldest unpaid ones first, then the oldest others, as new ones arrive. There is no time-based deletion, and the site has no button for deleting one.`,
             },
             { title: "Server request details", body: <Placeholder>log contents and retention period</Placeholder> },
             { title: "After launch", body: "enquiries are kept while a conversation is active and for a reasonable period after; newsletter details until you unsubscribe; longer only where the law requires." },
@@ -413,7 +409,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "How long is information kept?",
-    a: "Browser storage stays until you clear it, with form entries capped at the latest 100. Demo orders saved on our server are not deleted automatically; you can email us to ask for yours to be removed. After launch, enquiries are kept for as long as needed to handle them and newsletter details until you unsubscribe.",
+    a: `Browser storage stays until you clear it, with form entries capped at the latest 100. Demo orders saved on our server: at most ${MAX_STORED_ORDERS} are kept, and as new ones arrive the oldest unpaid ones are removed first, then the oldest others. There is no time-based deletion; you can email us to ask for yours to be removed. After launch, enquiries are kept for as long as needed to handle them and newsletter details until you unsubscribe.`,
   },
 ];
 

@@ -23,7 +23,7 @@ const description =
 export const metadata: Metadata = buildMetadata({ title, description, path: "/privacy" });
 
 const EFFECTIVE = "26 November 2026";
-const UPDATED = "27 November 2026";
+const UPDATED = "4 December 2026";
 
 const link = "font-medium text-blue-ink underline decoration-blue/30 underline-offset-2 hover:decoration-blue";
 const email = (
@@ -40,8 +40,8 @@ const GLANCE: LegalGlanceItem[] = [
   },
   {
     icon: HardDrive,
-    title: "Your entries stay in your browser",
-    body: "Saved products, your compare list and form entries are stored on your device, not sent to us.",
+    title: "Only the demo checkout sends your details",
+    body: "Saved products, your compare list, cart and form entries stay on your device. Details typed into the demo checkout are saved on our server.",
   },
   {
     icon: ShieldCheck,
@@ -50,8 +50,8 @@ const GLANCE: LegalGlanceItem[] = [
   },
   {
     icon: Cookie,
-    title: "No cookies from our code",
-    body: "The site works without cookies. If that changes, this policy will list each one first.",
+    title: "No cookies for visitors",
+    body: "Browsing, shortlisting and the demo checkout work without cookies. The one cookie our code sets keeps the site's admin signed in.",
   },
   {
     icon: Scale,
@@ -74,12 +74,13 @@ const SECTIONS: LegalSection[] = [
         <LegalP>
           This policy explains how Faresolution handles information when you use faresolution.com, a directory that
           helps people find, compare and shortlist business software. It covers visitors to the site, people who use
-          its forms, and software vendors whose products are listed.
+          its forms or its demo checkout, and software vendors whose products are listed.
         </LegalP>
         <LegalP>
-          The site is currently a preview before launch. Accounts, the newsletter, review collection, listing claims
-          and buyer requests are not live yet. This policy describes how the site works today, and says what will
-          change before any of those features open.
+          The site is currently a preview before launch. Visitor and vendor accounts, the newsletter, review
+          collection, listing claims and buyer requests are not live yet. There is a demo cart and checkout: nothing is
+          really bought, paid for or delivered, but the details entered at checkout are saved on our server. This
+          policy describes how the site works today, and says what will change before any of those features open.
         </LegalP>
         <LegalP>
           The organisation responsible for the site is <Placeholder>operator legal name and address</Placeholder>.
@@ -99,8 +100,9 @@ const SECTIONS: LegalSection[] = [
       <>
         <LegalSubhead>Information you provide</LegalSubhead>
         <LegalP>
-          The site&rsquo;s forms ask for the following. Today, everything you enter is stored only in your own browser
-          and is not sent to us or to any vendor.
+          The newsletter, contact, review, listing claim and vendor interest forms ask for the following. Today, what
+          you enter in them is stored only in your own browser and is not sent to us or to any vendor. The demo checkout
+          is different and is described next.
         </LegalP>
         <LegalList
           items={[
@@ -110,11 +112,32 @@ const SECTIONS: LegalSection[] = [
             { title: "Listing claims and vendor interest", body: "your name, work email, company, company website, role and the product concerned." },
           ]}
         />
+        <LegalSubhead>Demo checkout: saved on our server</LegalSubhead>
+        <LegalP>
+          The demo checkout is a test of ordering. No real purchase or payment takes place, nothing is delivered, and it
+          never asks for card, bank or password details. From the moment you press &ldquo;Continue to demo
+          payment&rdquo;, the following is saved in a file on our server:
+        </LegalP>
+        <LegalList
+          items={[
+            { title: "What you type", body: "your full name, email address, phone number and billing address (street address, city, state or region, postal code and country)." },
+            { title: "Your order", body: "the products and quantities, any demo coupon applied, the simulated prices and totals, the payment method you chose to simulate (PayPal or Razorpay; neither is contacted), an order reference and when the order was created and last changed." },
+            { title: "Simulated results", body: "the outcome, made-up transaction reference and time of each simulated payment, and the order's demo delivery status." },
+          ]}
+        />
+        <LegalP>
+          The site&rsquo;s admin can see all of this after signing in. Once a payment has been simulated, the
+          order&rsquo;s confirmation page shows your name, email address and billing address to anyone who has the web
+          address of that page or of the order&rsquo;s payment page, so share neither with people you would not give
+          those details to. Made-up details are fine, and please don&rsquo;t enter anyone else&rsquo;s.
+        </LegalP>
         <LegalSubhead>Stored automatically in your browser</LegalSubhead>
         <LegalList
           items={[
             { title: "Saved products", body: "the shortlist you build with the Save button." },
             { title: "Compare list", body: "the products you add to a comparison." },
+            { title: "Demo cart", body: "the products and quantities you add to the cart." },
+            { title: "Demo coupon", body: "the coupon code you apply, if any." },
             { title: "Form entries", body: "the form entries above, up to the latest 100." },
           ]}
         />
@@ -135,7 +158,8 @@ const SECTIONS: LegalSection[] = [
         <LegalP>We use information to:</LegalP>
         <LegalList
           items={[
-            { body: "Show your saved products, compare list and draft entries when you come back (in your browser only)." },
+            { body: "Show your saved products, compare list, cart and draft entries when you come back (in your browser only)." },
+            { body: "Run the demo checkout: create your test order, show its record, and let the site's admin look up orders and mark paid ones as processing or delivered." },
             { body: "Deliver pages, keep the site secure and diagnose faults, using the server request details." },
             { body: "After launch: respond to enquiries, publish verified reviews, pass buyer requests to the vendor you choose and send newsletters you sign up for." },
             { body: "Comply with legal obligations and protect our rights and the rights of others." },
@@ -144,6 +168,10 @@ const SECTIONS: LegalSection[] = [
         <LegalP>
           <strong className="font-semibold text-navy">We do not sell personal information</strong>, and we never use it
           to decide how products are ranked or which products our editors recommend.
+        </LegalP>
+        <LegalP>
+          Legal basis for handling demo checkout details:{" "}
+          <Placeholder>legal basis for processing demo checkout details</Placeholder>
         </LegalP>
       </>
     ),
@@ -173,8 +201,10 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <LegalP>
-          Today, nothing you enter in a form reaches us, so there is nothing for us to share. Once personal information
-          is held on our systems, it may be shared only with:
+          Today, nothing you enter in the newsletter, contact, review, listing claim or vendor interest forms reaches
+          us. Demo checkout details are saved on our server, and the site sends them to no vendor, advertiser or payment
+          provider. Anyone you give your order&rsquo;s web address to can see what its confirmation page shows.
+          Personal information held on our systems may be shared only with:
         </LegalP>
         <LegalList
           items={[
@@ -199,13 +229,16 @@ const SECTIONS: LegalSection[] = [
       <>
         <LegalP>
           The site is served only over HTTPS, loads no third-party scripts, and serves its own fonts and images, so
-          viewing a page does not contact other companies. Once we hold personal information, we will protect it with
-          reasonable technical and organisational measures, including access controls and least-privilege access.
+          viewing a page does not contact other companies. Demo checkout details are saved in a file on our server: the
+          admin pages that list them need the admin&rsquo;s sign-in, while a single order&rsquo;s confirmation page needs
+          only its web address. At launch, personal information we hold will be protected with reasonable technical and
+          organisational measures, including access controls and least-privilege access.
         </LegalP>
         <LegalP>
-          Information in your browser&rsquo;s storage is available to anyone who uses your browser profile, so clear it
-          on a shared device. No system is completely secure; if a breach affects your personal information we will
-          notify you and the authorities as the law requires.
+          Information in your browser&rsquo;s storage is available to anyone who uses your browser profile, and your
+          browser history can hold the web address of a demo order, so clear both on a shared device. No system is
+          completely secure; if a breach affects your personal information we will notify you and the authorities as the
+          law requires.
         </LegalP>
       </>
     ),
@@ -218,6 +251,15 @@ const SECTIONS: LegalSection[] = [
         <LegalList
           items={[
             { title: "Browser storage", body: "kept until you clear it or remove items yourself. Form entries are capped at the latest 100; older ones are removed automatically." },
+            {
+              title: "Demo orders",
+              body: (
+                <>
+                  saved on our server. The site does not delete them automatically and has no button for deleting one.{" "}
+                  <Placeholder>retention period for demo orders</Placeholder>
+                </>
+              ),
+            },
             { title: "Server request details", body: <Placeholder>log contents and retention period</Placeholder> },
             { title: "After launch", body: "enquiries are kept while a conversation is active and for a reasonable period after; newsletter details until you unsubscribe; longer only where the law requires." },
           ]}
@@ -243,10 +285,15 @@ const SECTIONS: LegalSection[] = [
           ]}
         />
         <LegalP>
-          Because the site&rsquo;s forms currently store entries only in your browser, you can see and erase that
+          Because the site&rsquo;s forms, saved lists and cart are stored in your browser, you can see and erase that
           information yourself: clear this site&rsquo;s data in your browser settings, use a review draft&rsquo;s Clear
-          draft button, or unsave products. For anything else, write to {email}. We respond within the time the law
-          requires.
+          draft button, unsave products or remove items from your cart. For anything else, write to {email}. We respond
+          within the time the law requires.
+        </LegalP>
+        <LegalP>
+          Clearing your browser&rsquo;s data does not remove a demo order saved on our server. You can email {email} to
+          ask for your demo order details to be removed; please include the order reference shown on the order&rsquo;s
+          record.
         </LegalP>
       </>
     ),
@@ -257,22 +304,27 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <LegalP>
-          The site&rsquo;s own code sets <strong className="font-semibold text-navy">no cookies</strong> and runs no
-          analytics or advertising, so there is no cookie banner to accept. It uses your browser&rsquo;s local storage
-          for the features below; this stays on your device and is never sent to our server.
+          The site&rsquo;s own code sets <strong className="font-semibold text-navy">no cookies for visitors</strong>{" "}
+          and runs no analytics or advertising, so there is no cookie banner to accept. The one cookie it sets is for the
+          site&rsquo;s admin, on signing in to the password-protected admin area. The other entries below are in your
+          browser&rsquo;s local storage. What is kept there stays on your device, except that placing a demo order sends
+          your cart and any applied coupon code to our server.
         </LegalP>
         <LegalTable
-          caption="Browser storage used by Faresolution"
+          caption="Browser storage and cookies used by Faresolution"
           columns={["Name", "Type", "Purpose", "When it is set"]}
           rows={[
             ["faresolution:saved-products", "Local storage, necessary", "Remembers the products you saved.", "When you press Save on a product."],
             ["faresolution:compare", "Local storage, necessary", "Remembers the products in your comparison.", "When you add a product to compare."],
-            ["faresolution:submissions", "Local storage, necessary", "Keeps what you entered in the site's forms.", "When you submit a form or save a review draft."],
+            ["faresolution:submissions", "Local storage, necessary", "Keeps what you entered in the newsletter, contact, review and vendor forms.", "When you submit one of those forms or save a review draft."],
+            ["faresolution:cart", "Local storage, necessary", "Remembers the products and quantities in your demo cart.", "When you add a product to the cart."],
+            ["faresolution:coupon", "Local storage, necessary", "Remembers the demo coupon code you applied, so the checkout shows the same total.", "When you apply a coupon code."],
+            ["fr_admin_session", "Cookie, necessary", "Keeps the site's admin signed in. It is sent only to the admin pages and expires after 8 hours.", "Only when the admin signs in."],
           ]}
         />
         <LegalP>
-          If cookies or analytics are ever introduced, this table will be updated first, and any that are not strictly
-          necessary will be set only after you agree.
+          If other cookies or analytics are ever introduced, this table will be updated first, and any that are not
+          strictly necessary will be set only after you agree.
         </LegalP>
       </>
     ),
@@ -282,9 +334,9 @@ const SECTIONS: LegalSection[] = [
     heading: "International transfers",
     body: (
       <LegalP>
-        Information in your browser never leaves your device. Server request details are processed where the site is
-        hosted: <Placeholder>hosting provider and country</Placeholder>. If we later use service providers in other
-        countries, we will do so only as Indian law permits and with appropriate safeguards.
+        Information kept only in your browser stays on your device. Server request details and demo order details are
+        processed where the site is hosted: <Placeholder>hosting provider and country</Placeholder>. If we later use
+        service providers in other countries, we will do so only as Indian law permits and with appropriate safeguards.
       </LegalP>
     ),
   },
@@ -341,11 +393,11 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "What information does Faresolution collect?",
-    a: "Today, the forms and your saved and compare lists are stored only in your own browser. Our server receives the standard request details every website receives, such as your IP address and browser type.",
+    a: "Today, the newsletter, contact, review and vendor forms, your saved and compare lists and your cart are stored in your own browser. If you place a demo order, the name, email address, phone number and billing address you enter are saved on our server with the order, where the site's admin can see them. Our server also receives the standard request details every website receives, such as your IP address and browser type.",
   },
   {
     q: "Does the site use cookies or analytics?",
-    a: "No. The site's own code sets no cookies and runs no analytics, advertising or social media tracking. It uses your browser's local storage for saved products, your compare list and form entries.",
+    a: "There are no cookies for visitors and no analytics, advertising or social media tracking. The one cookie the site's own code sets keeps the site's admin signed in. Your browser's local storage holds saved products, your compare list, your cart, any applied coupon code and form entries.",
   },
   {
     q: "What are my rights under the DPDP Act?",
@@ -353,7 +405,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "How do I make a request or complaint?",
-    a: `Email ${OWNER_CONTACT.email}. Data stored in your browser can be removed at any time by clearing this site's data in your browser settings.`,
+    a: `Email ${OWNER_CONTACT.email}. Data stored in your browser can be removed at any time by clearing this site's data in your browser settings. That does not remove a demo order saved on our server; email us to ask for its details to be removed, quoting the order reference.`,
   },
   {
     q: "Will vendors see who viewed their product?",
@@ -361,7 +413,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "How long is information kept?",
-    a: "Browser storage stays until you clear it, with form entries capped at the latest 100. After launch, enquiries are kept for as long as needed to handle them and newsletter details until you unsubscribe.",
+    a: "Browser storage stays until you clear it, with form entries capped at the latest 100. Demo orders saved on our server are not deleted automatically; you can email us to ask for yours to be removed. After launch, enquiries are kept for as long as needed to handle them and newsletter details until you unsubscribe.",
   },
 ];
 

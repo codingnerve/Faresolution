@@ -17,6 +17,7 @@ import {
 import { ProductPrefill } from "@/components/forms/ProductPrefill";
 import { Button } from "@/components/ui/Button";
 import { submissionNotice } from "@/lib/forms/submission-notice";
+import { OWNER_CONTACT } from "@/lib/site";
 import { saveSubmission } from "@/lib/submissions";
 import { cn } from "@/lib/utils";
 import {
@@ -47,7 +48,7 @@ const TOPIC_HINT: Record<ContactTopic, string> = {
   correction: "Say which fact is wrong and where the correct information is published.",
   vendor: "The vendor programme opens at launch. You can also register interest or prepare a listing claim.",
   editorial: "Story ideas, research questions, press and partnership enquiries.",
-  privacy: "This demo keeps no data about you on a server; see the privacy notice for what your browser stores.",
+  privacy: `This form sends nothing. Only the demo checkout saves your details on our server: to ask for them to be removed, email ${OWNER_CONTACT.email}. The privacy notice explains what is stored.`,
 };
 
 const EMPTY_VALUES: ContactInput = {

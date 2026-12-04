@@ -187,8 +187,10 @@ export default async function AboutPage() {
             <p className="type-body text-ink">
               This is a preview of Faresolution before launch. The {products.length} product listings across{" "}
               {categories.length} categories are sample entries that have not been verified with their vendors. No
-              reviews have been collected, so no product has a rating. There are no accounts, and the forms on the site
-              keep what you enter only in your browser.
+              reviews have been collected, so no product has a rating. There are no visitor or vendor accounts, and the
+              newsletter, contact, review and vendor forms keep what you enter only in your browser. The cart leads to a
+              demo checkout: nothing is really bought or paid for, but the contact and billing details entered there are
+              saved on our server, where the site&rsquo;s admin can see them.
             </p>
             <DemoDataNotice />
             <ul className="flex flex-wrap gap-x-6 gap-y-3">

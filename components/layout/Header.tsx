@@ -12,7 +12,7 @@ import { buildNavModel, vendorsLink } from "./navigation";
 /**
  * Sticky site header. The header element is the positioning context for the
  * full-width mega menu and search panel, so nothing between it and those
- * panels may be positioned. No account links: sign-in is not part of this build.
+ * panels may be positioned. No account links: there is no visitor sign-in, and the admin area is not linked.
  */
 export async function Header() {
   const [tree, industries] = await Promise.all([getCategoryTree(), getIndustries()]);

@@ -42,8 +42,8 @@ export default async function SavedPage() {
           <h1 className="type-h1 mt-2 max-w-3xl text-navy">Saved items</h1>
           <p className="type-body mt-3 max-w-2xl text-subtle">
             The products you saved and the ones you picked to compare. They are kept in this browser only: there are no
-            accounts yet, nothing is sent to us, and clearing this site&rsquo;s data or switching browsers starts an empty
-            list.
+            visitor accounts yet, nothing is sent to us, and clearing this site&rsquo;s data or switching browsers starts
+            an empty list.
           </p>
         </Container>
       </header>

@@ -21,7 +21,7 @@ const description =
 export const metadata: Metadata = buildMetadata({ title, description, path: "/refund-policy" });
 
 const EFFECTIVE = "27 November 2026";
-const UPDATED = "27 November 2026";
+const UPDATED = "4 December 2026";
 const REFUND_DAYS = 14;
 
 const link = "font-medium text-blue-ink underline decoration-blue/30 underline-offset-2 hover:decoration-blue";
@@ -86,7 +86,8 @@ const SECTIONS: LegalSection[] = [
         <LegalCallout>
           <strong className="font-semibold text-navy">Status:</strong> Faresolution&rsquo;s paid plans open when the
           vendor programme launches. Until then nothing can be bought from Faresolution, so section 02 is the part that
-          applies today.
+          applies today. The site&rsquo;s cart and checkout are a demonstration: no money is taken and nothing is
+          delivered, so a demo order has nothing to refund.
           <br />
           <strong className="font-semibold text-navy">Effective date</strong> &mdash; {EFFECTIVE} &middot;{" "}
           <strong className="font-semibold text-navy">Last updated</strong> &mdash; {UPDATED}
@@ -255,6 +256,10 @@ const FAQ: FaqItem[] = [
   {
     q: "Can Faresolution refund software I bought from a vendor?",
     a: "No. Faresolution doesn't sell software or take payment for it, so the vendor you bought from handles refunds under its own policy. Contact the vendor's billing or support team.",
+  },
+  {
+    q: "I placed a demo order. Can I get a refund?",
+    a: "There is nothing to refund. The cart and checkout are a demonstration: payment is only simulated, no money is taken and nothing is delivered.",
   },
   {
     q: `How long do I have to ask for a refund on a Faresolution plan?`,

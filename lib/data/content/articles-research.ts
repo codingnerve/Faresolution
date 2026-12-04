@@ -175,7 +175,7 @@ export const researchArticles: Article[] = [
         "Use vendors' own sites for current pricing, limits and security documentation.",
       ),
       p(
-        "The forms on this demonstration site store entries only in your own browser. Nothing is sent to us, and no email is delivered. As the site moves beyond a demonstration, these principles are the standard it should be held to.",
+        "The newsletter, contact, review and vendor forms on this demonstration site store entries only in your own browser: what you enter in them is not sent to us, and no email is delivered. The demo checkout is the exception: it saves the contact and billing details entered there on our server, although nothing is really bought or paid for. As the site moves beyond a demonstration, these principles are the standard it should be held to.",
       ),
     ],
   },

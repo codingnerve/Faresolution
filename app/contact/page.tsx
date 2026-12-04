@@ -34,7 +34,7 @@ const GUIDES = [
   },
   {
     title: "Your data",
-    body: "The site keeps nothing about you on a server. The privacy notice lists what your browser stores and how to clear it.",
+    body: "Only the demo checkout saves your details on our server. The privacy notice explains what is kept there and in your browser, and how to ask for removal.",
     href: "/privacy",
     link: "Privacy notice",
   },

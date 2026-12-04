@@ -21,7 +21,7 @@ const description =
 export const metadata: Metadata = buildMetadata({ title, description, path: "/terms" });
 
 const EFFECTIVE = "26 November 2026";
-const UPDATED = "27 November 2026";
+const UPDATED = "4 December 2026";
 
 const link = "font-medium text-blue-ink underline decoration-blue/30 underline-offset-2 hover:decoration-blue";
 
@@ -98,7 +98,7 @@ const SECTIONS: LegalSection[] = [
           items={[
             { body: "Listings are written from public product information and have not been verified with their vendors." },
             { body: "No reviews have been collected yet, so no product has a rating." },
-            { body: "There are no accounts and nothing can be bought on the site." },
+            { body: "There are no visitor or vendor accounts, and nothing can really be bought on the site: its cart and checkout are a demonstration, described below." },
             { body: "The vendor programme, review collection and newsletter open at launch, under terms published then." },
           ]}
         />
@@ -157,6 +157,31 @@ const SECTIONS: LegalSection[] = [
     ),
   },
   {
+    id: "demo-checkout",
+    heading: "The demo checkout",
+    body: (
+      <>
+        <LegalP>The cart and checkout show how ordering could work. They are a test, not a shop:</LegalP>
+        <LegalList
+          items={[
+            { title: "No real purchase", body: "a demo order buys nothing from us or from a vendor, and nothing is delivered." },
+            { title: "No payment", body: "payment is only simulated. PayPal and Razorpay are not contacted, no money moves and we never ask for card or bank details." },
+            { title: "Demo prices", body: "the prices, coupon, tax and totals are worked out for the test. They are not vendor quotes." },
+            { title: "Not a receipt", body: "the order record is not an invoice or a tax receipt." },
+            { title: "Your details", body: "the name, email address, phone number and billing address you enter are saved on our server, where the site's admin can see them. Made-up details are fine; please don't enter anyone else's." },
+          ]}
+        />
+        <LegalP>
+          The{" "}
+          <Link href="/privacy" className={link}>
+            Privacy Policy
+          </Link>{" "}
+          says what is saved, who can see it and how to ask for it to be removed.
+        </LegalP>
+      </>
+    ),
+  },
+  {
     id: "names",
     heading: "Product names, logos and trademarks",
     body: (
@@ -172,9 +197,10 @@ const SECTIONS: LegalSection[] = [
     heading: "What you enter in forms",
     body: (
       <LegalP>
-        The site&rsquo;s forms keep what you enter only in your browser; nothing is sent to us or to a vendor, and
-        nothing is published. Please don&rsquo;t enter confidential information or other people&rsquo;s personal
-        information.
+        The newsletter, contact, review, listing claim and vendor interest forms keep what you enter only in your
+        browser; nothing is sent to us or to a vendor, and nothing is published. The demo checkout is the exception: what
+        you enter there is saved on our server. Please don&rsquo;t enter confidential information or other
+        people&rsquo;s personal information in any of them.
       </LegalP>
     ),
   },
@@ -320,7 +346,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "Can I buy software through Faresolution?",
-    a: "No. Faresolution doesn't sell software and isn't part of any purchase. You buy directly from the vendor, on the vendor's terms.",
+    a: "No. Faresolution doesn't sell software and isn't part of any purchase. You buy directly from the vendor, on the vendor's terms. The cart and checkout on this site are a demonstration: no payment is taken and nothing is delivered.",
   },
   {
     q: "Can I share or quote pages from the site?",

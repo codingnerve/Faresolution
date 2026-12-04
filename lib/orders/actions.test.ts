@@ -7,7 +7,14 @@ import { MAX_ORDER_LINES } from "@/lib/orders/limits";
 import { computeOrderTotals, demoUnitPriceCents } from "@/lib/orders/pricing";
 import type { Order } from "@/lib/orders/types";
 import { HONEYPOT_ERROR, HONEYPOT_FIELD } from "@/lib/validation";
-import type { createOrderAction as CreateOrderAction, payOrderAction as PayOrderAction } from "./actions";
+import type {
+  createOrderAction as CreateOrderAction,
+  payOrderAction as PayOrderAction,
+  updateFulfillmentStatusAction as UpdateFulfillmentStatusAction,
+} from "./actions";
+
+// The session reads request cookies, which a module test has none of: signed in unless a test says otherwise.
+vi.mock("@/lib/admin/session", () => ({ isAdminAuthenticated: vi.fn().mockResolvedValue(true) }));
 
 // createOrderAction imports the default `orderStore` singleton; point ORDERS_DATA_DIR at a
 // temp dir before importing the module under test so the singleton binds to it.
@@ -402,5 +409,141 @@ describe("payOrderAction: hostile input", () => {
     } finally {
       delete process.env.DEMO_PAYMENT_FORCE_OUTCOME;
     }
+  });
+});
+
+/** An order whose demo payment has succeeded: the only kind whose fulfillment can be changed. */
+async function paidOrderId(): Promise<string> {
+  const orderId = await pendingOrderId();
+  const paid = await pay({ orderId, requestedOutcome: "success" });
+  if (!paid.ok) throw new Error("setup failed");
+  return orderId;
+}
+
+/** Calls the fulfillment action the way a hand-written POST could: with anything at all. */
+async function fulfil(input: unknown) {
+  const { updateFulfillmentStatusAction } = await import("./actions");
+  return updateFulfillmentStatusAction(input as Parameters<typeof UpdateFulfillmentStatusAction>[0]);
+}
+
+/** Makes the next session check say no. Import in the same tick as "./actions": both are re-evaluated per test. */
+async function signOutOnce() {
+  const { isAdminAuthenticated } = await import("@/lib/admin/session");
+  vi.mocked(isAdminAuthenticated).mockResolvedValueOnce(false);
+}
+
+describe("updateFulfillmentStatusAction", () => {
+  it("marks a paid order delivered when the caller is authenticated", async () => {
+    const orderId = await paidOrderId();
+    expect(await fulfil({ orderId, status: "delivered" })).toEqual({ ok: true });
+    expect(storedOrders()[0]).toMatchObject({ fulfillmentStatus: "delivered", paymentStatus: "demo_success" });
+    expect(storedOrders()[0].paymentAttempts).toHaveLength(1);
+  });
+
+  it("lets a delivery marked by mistake go back to processing", async () => {
+    const orderId = await paidOrderId();
+    await fulfil({ orderId, status: "delivered" });
+    expect(await fulfil({ orderId, status: "processing" })).toEqual({ ok: true });
+    expect(storedOrders()[0].fulfillmentStatus).toBe("processing");
+  });
+
+  it("accepts the status an order already has without rewriting it", async () => {
+    const orderId = await paidOrderId();
+    await fulfil({ orderId, status: "delivered" });
+    const before = readFileSync(ordersFile(), "utf8");
+    expect(await fulfil({ orderId, status: "delivered" })).toEqual({ ok: true });
+    expect(readFileSync(ordersFile(), "utf8")).toBe(before);
+  });
+
+  it("never sends a paid order back to awaiting payment", async () => {
+    const orderId = await paidOrderId();
+    const result = await fulfil({ orderId, status: "awaiting_payment" });
+    expect(result).toEqual({ ok: false, error: expect.stringMatching(/awaiting payment/i) });
+    expect(storedOrders()[0].fulfillmentStatus).toBe("processing");
+  });
+
+  it.each(["delivered", "processing"] as const)("refuses to mark an unpaid order %s", async (status) => {
+    const orderId = await pendingOrderId();
+    const result = await fulfil({ orderId, status });
+    expect(result).toEqual({ ok: false, error: expect.stringMatching(/payment/i) });
+    expect(storedOrders()[0]).toMatchObject({ paymentStatus: "pending", fulfillmentStatus: "awaiting_payment" });
+  });
+
+  it.each(["delivered", "processing"] as const)("refuses to mark a failed order %s", async (status) => {
+    const orderId = await pendingOrderId();
+    await pay({ orderId, requestedOutcome: "failure" });
+    const result = await fulfil({ orderId, status });
+    expect(result).toEqual({ ok: false, error: expect.stringMatching(/payment/i) });
+    expect(storedOrders()[0]).toMatchObject({ paymentStatus: "demo_failed", fulfillmentStatus: "awaiting_payment" });
+  });
+
+  it("returns ok: false for an unknown order id", async () => {
+    expect(await fulfil({ orderId: "not-a-real-id", status: "delivered" })).toEqual({
+      ok: false,
+      error: "Order not found.",
+    });
+  });
+
+  it("rejects the update when the caller is not authenticated, without touching the order", async () => {
+    const orderId = await paidOrderId();
+    const { orderStore } = await import("./store");
+    await signOutOnce();
+    expect(await fulfil({ orderId, status: "delivered" })).toEqual({ ok: false, error: "Not authenticated." });
+    expect((await orderStore.getOrder(orderId))?.fulfillmentStatus).toBe("processing");
+  });
+
+  it("checks the session before it looks at the input or the store", async () => {
+    // An unreadable store: reaching it would give a different answer.
+    writeFileSync(ordersFile(), "not json");
+    for (const input of [undefined, { orderId: "anything", status: "delivered" }]) {
+      await signOutOnce();
+      expect(await fulfil(input)).toEqual({ ok: false, error: "Not authenticated." });
+    }
+  });
+
+  const cases: [string, (orderId: string) => unknown][] = [
+    ["no argument", () => undefined],
+    ["null", () => null],
+    ["a string", (orderId) => orderId],
+    ["an array", (orderId) => [orderId, "delivered"]],
+    ["an empty object", () => ({})],
+    ["no order id", () => ({ status: "delivered" })],
+    ["a numeric order id", () => ({ orderId: 1, status: "delivered" })],
+    ["an array order id", (orderId) => ({ orderId: [orderId], status: "delivered" })],
+    ["an empty order id", () => ({ orderId: "", status: "delivered" })],
+    ["an enormous order id", () => ({ orderId: "x".repeat(10_000), status: "delivered" })],
+    ["no status", (orderId) => ({ orderId })],
+    ["an unknown status", (orderId) => ({ orderId, status: "shipped" })],
+    ["a payment status", (orderId) => ({ orderId, status: "demo_success" })],
+    ["a differently cased status", (orderId) => ({ orderId, status: "DELIVERED" })],
+    ["a prototype status", (orderId) => ({ orderId, status: "__proto__" })],
+    ["an array status", (orderId) => ({ orderId, status: ["delivered"] })],
+    ["an object status", (orderId) => ({ orderId, status: { toString: "delivered" } })],
+  ];
+
+  it.each(cases)("refuses %s and writes nothing", async (_label, input) => {
+    const orderId = await paidOrderId();
+    const before = readFileSync(ordersFile(), "utf8");
+    expect(await fulfil(input(orderId))).toEqual({ ok: false, error: expect.stringMatching(/\S/) });
+    expect(readFileSync(ordersFile(), "utf8")).toBe(before);
+  });
+
+  it("changes only the fulfillment status, whatever else is posted", async () => {
+    const orderId = await paidOrderId();
+    const [before] = storedOrders();
+    await fulfil({ orderId, status: "delivered", paymentStatus: "pending", totalCents: 0, customer: null });
+    const [after] = storedOrders();
+    expect(after).toEqual({ ...before, fulfillmentStatus: "delivered", updatedAt: after.updatedAt });
+  });
+
+  it("returns an error instead of throwing when the order cannot be read", async () => {
+    writeFileSync(ordersFile(), "not json");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await fulfil({ orderId: "anything", status: "delivered" })).toEqual({
+      ok: false,
+      error: expect.stringMatching(/\S/),
+    });
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
   });
 });

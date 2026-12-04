@@ -30,6 +30,8 @@ export type PaymentMethod = "paypal" | "razorpay";
 export type PaymentOutcome = "success" | "failure";
 export type PaymentStatus = "pending" | "demo_success" | "demo_failed";
 export type FulfillmentStatus = "awaiting_payment" | "processing" | "delivered";
+/** What a paid order can be set to: "awaiting_payment" is only ever the payment step's doing. */
+export type PaidFulfillmentStatus = Exclude<FulfillmentStatus, "awaiting_payment">;
 
 export interface PaymentAttempt {
   id: string;

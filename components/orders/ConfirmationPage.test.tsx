@@ -133,6 +133,25 @@ describe("ConfirmationDocument", () => {
     expect(html).toContain(NOTHING_SENT);
   });
 
+  it("no longer says delivery is to come once the order is delivered", () => {
+    const words = text(document({ fulfillmentStatus: "delivered" }));
+    expect(words).toContain("Your (demo) order has been marked as &quot;delivered&quot;.");
+    expect(words).not.toContain("24 hours");
+    expect(words).not.toContain("will be");
+    expect(words).toContain(NOTHING_SENT);
+  });
+
+  it.each([
+    ["processing", "Demo delivery: not yet marked delivered."],
+    ["delivered", "Demo delivery: marked delivered."],
+  ] as const)("words the delivery note neutrally for the admin while %s", (fulfillmentStatus, note) => {
+    const words = text(document({ fulfillmentStatus }, "admin"));
+    expect(words).toContain(note);
+    expect(words).not.toMatch(/\byour\b/i);
+    expect(words).not.toContain("24 hours");
+    expect(words).toContain(NOTHING_SENT);
+  });
+
   it.each(["demo_failed", "pending"] as const)("gives no delivery note while %s", (paymentStatus) => {
     const html = document({ ...FAILED, paymentStatus });
     expect(html).not.toContain("24 hours");

@@ -1,17 +1,9 @@
 import { useId, type ReactNode } from "react";
 import { PrintButton } from "@/components/orders/PrintButton";
-import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import { METHOD_LABELS, PaymentStatusBadge } from "@/components/orders/status";
 import { formatCents } from "@/lib/orders/format";
-import type { Order, PaymentMethod, PaymentStatus } from "@/lib/orders/types";
+import type { Order } from "@/lib/orders/types";
 import { cn } from "@/lib/utils";
-
-const METHODS: Record<PaymentMethod, string> = { paypal: "PayPal (demo)", razorpay: "Razorpay (demo)" };
-
-const STATUSES: Record<PaymentStatus, { label: string; tone: BadgeTone; className?: string }> = {
-  demo_success: { label: "Demo payment successful", tone: "success" },
-  demo_failed: { label: "Demo payment failed", tone: "neutral", className: "border-danger/30 bg-danger-tint text-danger" },
-  pending: { label: "Demo payment pending", tone: "neutral" },
-};
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -41,9 +33,18 @@ const columnHead = "border-b border-line-strong py-2 align-bottom font-semibold 
 
 type ConfirmationDocumentProps = {
   order: Order;
-  /** Only decides whether a Print control is shown: the record itself is the same. */
+  /** The customer gets a Print control and is spoken to; the admin gets neither. */
   variant: "customer" | "admin";
 };
+
+/** What the record says about "delivery" of a paid order. A delivered one is never said to be still to come. */
+function deliveryNote(order: Order, variant: ConfirmationDocumentProps["variant"]): string {
+  const delivered = order.fulfillmentStatus === "delivered";
+  if (variant === "admin") return `Demo delivery: ${delivered ? "marked" : "not yet marked"} delivered.`;
+  return delivered
+    ? 'Your (demo) order has been marked as "delivered".'
+    : 'Your (demo) software will be "delivered" within 24 hours.';
+}
 
 /**
  * The printable record of one demo order, customer details included. It is
@@ -53,7 +54,6 @@ type ConfirmationDocumentProps = {
  */
 export function ConfirmationDocument({ order, variant }: ConfirmationDocumentProps) {
   const headingId = useId();
-  const status = STATUSES[order.paymentStatus];
   const attempt = order.paymentAttempts.at(-1);
   const { name, email, billingAddress } = order.customer;
   const { line1, line2, city, state, postalCode, country } = billingAddress;
@@ -80,14 +80,12 @@ export function ConfirmationDocument({ order, variant }: ConfirmationDocumentPro
           {variant === "customer" && <PrintButton />}
         </div>
         <p className="mt-3">
-          <Badge tone={status.tone} className={cn("h-auto min-h-6 py-1 text-sm whitespace-normal", status.className)}>
-            {status.label}
-          </Badge>
+          <PaymentStatusBadge status={order.paymentStatus} className="h-auto min-h-6 py-1 text-sm whitespace-normal" />
         </p>
         <dl className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 print:grid-cols-2">
           <Detail label="Order reference">{order.orderReference}</Detail>
           <Detail label="Demo transaction reference">{attempt?.transactionRef ?? "None yet"}</Detail>
-          <Detail label="Payment method">{METHODS[order.paymentMethod]}</Detail>
+          <Detail label="Payment method">{METHOD_LABELS[order.paymentMethod]}</Detail>
           <Detail label="Customer">
             <span className="block">{name}</span>
             <span className="block">{email}</span>
@@ -160,7 +158,7 @@ export function ConfirmationDocument({ order, variant }: ConfirmationDocumentPro
 
         {order.paymentStatus === "demo_success" && (
           <div className="rounded-md border border-line-strong bg-surface-alt p-4 text-sm">
-            <p>Your (demo) software will be &quot;delivered&quot; within 24 hours.</p>
+            <p>{deliveryNote(order, variant)}</p>
             <p className="mt-2 font-semibold text-navy">
               This is a demonstration environment: no software is actually sent automatically.
             </p>

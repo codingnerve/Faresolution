@@ -125,4 +125,43 @@ describe("order store", () => {
     expect(late).toEqual(stored);
     expect(await store.getOrder(created.id)).toEqual(stored);
   });
+
+  const newOrder = () =>
+    store.createOrder({ customer: CUSTOMER, items: ITEMS, couponCode: null, subtotalCents: 2000, discountCents: 0, taxCents: 160, totalCents: 2160, paymentMethod: "paypal" });
+  const pay = (id: string, outcome: "success" | "failure") =>
+    store.recordPaymentAttempt(
+      id,
+      { id: outcome, method: "paypal", outcome, transactionRef: "r", processedAt: new Date().toISOString() },
+      outcome === "success" ? "demo_success" : "demo_failed",
+      outcome === "success" ? "processing" : "awaiting_payment",
+    );
+
+  it("updatePaidOrderFulfillment updates a paid order only", async () => {
+    const order = await newOrder();
+    expect(await store.updatePaidOrderFulfillment(order.id, "delivered")).toEqual({ outcome: "not-paid" });
+    await pay(order.id, "failure");
+    expect(await store.updatePaidOrderFulfillment(order.id, "delivered")).toEqual({ outcome: "not-paid" });
+    expect((await store.getOrder(order.id))?.fulfillmentStatus).toBe("awaiting_payment");
+
+    await pay(order.id, "success");
+    const result = await store.updatePaidOrderFulfillment(order.id, "delivered");
+    expect(result).toEqual({ outcome: "updated", order: await store.getOrder(order.id) });
+    expect((await store.getOrder(order.id))?.fulfillmentStatus).toBe("delivered");
+    expect(await store.updatePaidOrderFulfillment("nope", "delivered")).toEqual({ outcome: "not-found" });
+  });
+
+  it("updatePaidOrderFulfillment decides under the write lock, in turn with payments", async () => {
+    const order = await newOrder();
+    // Queued before the payment: still unpaid when its turn comes. Queued after it: paid.
+    const [early, , late] = await Promise.all([
+      store.updatePaidOrderFulfillment(order.id, "delivered"),
+      pay(order.id, "success"),
+      store.updatePaidOrderFulfillment(order.id, "delivered"),
+    ]);
+    expect(early.outcome).toBe("not-paid");
+    expect(late.outcome).toBe("updated");
+    const stored = await store.getOrder(order.id);
+    expect(stored).toMatchObject({ paymentStatus: "demo_success", fulfillmentStatus: "delivered" });
+    expect(stored?.paymentAttempts).toHaveLength(1);
+  });
 });

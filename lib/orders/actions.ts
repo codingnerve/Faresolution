@@ -7,12 +7,13 @@
  */
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { isAdminAuthenticated } from "@/lib/admin/session";
 import { getProduct } from "@/lib/data";
 import { findOrderLinesProblem, MAX_ORDER_LINES, ORDER_LINES_MESSAGES } from "@/lib/orders/limits";
 import { computeOrderTotals, DEMO_COUPON_CODE, demoUnitPriceCents } from "@/lib/orders/pricing";
 import { withoutCustomer } from "@/lib/orders/redact";
 import { orderStore } from "@/lib/orders/store";
-import type { Order, OrderItem, PaymentMethod, PaymentOutcome } from "@/lib/orders/types";
+import type { FulfillmentStatus, Order, OrderItem, PaymentMethod, PaymentOutcome } from "@/lib/orders/types";
 import { simulatePayment } from "@/lib/payments/simulate";
 import { checkoutSchema, HONEYPOT_ERROR, HONEYPOT_FIELD, type CheckoutValues } from "@/lib/validation";
 
@@ -34,11 +35,19 @@ export interface PayOrderRequest {
 /** The returned order carries no customer details (see `lib/orders/redact.ts`). */
 export type PayOrderResult = { ok: true; order: Order } | { ok: false; error: string };
 
+export interface UpdateFulfillmentRequest {
+  orderId: string;
+  status: FulfillmentStatus;
+}
+
+export type UpdateFulfillmentResult = { ok: true } | { ok: false; error: string };
+
 const PAYMENT_METHODS = ["paypal", "razorpay"] as const satisfies readonly PaymentMethod[];
 const MAX_COUPON_LENGTH = 64;
 const MAX_SLUG_LENGTH = 100;
 const PAYMENT_OUTCOMES = ["success", "failure"] as const satisfies readonly PaymentOutcome[];
 const MAX_ORDER_ID_LENGTH = 64;
+const FULFILLMENT_STATUSES = ["awaiting_payment", "processing", "delivered"] as const satisfies readonly FulfillmentStatus[];
 
 const INVALID_REQUEST = "We couldn't read that order. Reload the page and try again.";
 const UNKNOWN_PRODUCT = "A product in your cart is no longer available. Review your cart and try again.";
@@ -46,6 +55,11 @@ const SAVE_FAILED = "We couldn't save your demo order. Please try again.";
 const INVALID_PAYMENT = "We couldn't read that demo payment. Reload the page and try again.";
 const ORDER_NOT_FOUND = "Order not found.";
 const PAYMENT_NOT_SAVED = "We couldn't record your demo payment. Please try again.";
+const NOT_AUTHENTICATED = "Not authenticated.";
+const INVALID_UPDATE = "We couldn't read that update. Reload the page and try again.";
+const NEVER_AWAITING = "Only the demo payment sets Awaiting payment. Choose Processing or Delivered.";
+const NOT_PAID = "Fulfillment can only be changed once the demo payment has succeeded.";
+const UPDATE_NOT_SAVED = "We couldn't save that demo fulfillment status. Please try again.";
 
 // Only the keys named here are read: a client-sent price, name or total is dropped.
 const requestSchema = z.object({
@@ -57,8 +71,12 @@ const requestSchema = z.object({
 
 const linesSchema = z.array(z.object({ slug: z.string().max(MAX_SLUG_LENGTH), quantity: z.number() }));
 
+const orderIdSchema = z.string().min(1).max(MAX_ORDER_ID_LENGTH);
+
+const fulfillmentSchema = z.object({ orderId: orderIdSchema, status: z.enum(FULFILLMENT_STATUSES) });
+
 const paymentSchema = z.object({
-  orderId: z.string().min(1).max(MAX_ORDER_ID_LENGTH),
+  orderId: orderIdSchema,
   requestedOutcome: z.enum(PAYMENT_OUTCOMES),
 });
 
@@ -147,5 +165,30 @@ export async function payOrderAction(input: PayOrderRequest): Promise<PayOrderRe
   } catch (error) {
     console.error("payOrderAction: the demo payment could not be recorded", error);
     return refuse(PAYMENT_NOT_SAVED);
+  }
+}
+
+/**
+ * Sets how far a paid demo order has been "delivered", for the signed-in admin.
+ * A paid order moves between Processing and Delivered (so a mistaken mark can be
+ * undone); it never returns to Awaiting payment, and an unpaid or failed order
+ * cannot be changed at all. Nothing is sent to anyone.
+ */
+export async function updateFulfillmentStatusAction(input: UpdateFulfillmentRequest): Promise<UpdateFulfillmentResult> {
+  // First: this endpoint is reachable by anyone, whatever page they are on.
+  if (!(await isAdminAuthenticated())) return refuse(NOT_AUTHENTICATED);
+  const request = fulfillmentSchema.safeParse(input);
+  if (!request.success) return refuse(INVALID_UPDATE);
+  const { orderId, status } = request.data;
+  if (status === "awaiting_payment") return refuse(NEVER_AWAITING);
+
+  try {
+    const { outcome } = await orderStore.updatePaidOrderFulfillment(orderId, status);
+    if (outcome === "not-found") return refuse(ORDER_NOT_FOUND);
+    if (outcome === "not-paid") return refuse(NOT_PAID);
+    return { ok: true };
+  } catch (error) {
+    console.error("updateFulfillmentStatusAction: the demo fulfillment status could not be saved", error);
+    return refuse(UPDATE_NOT_SAVED);
   }
 }

@@ -27,6 +27,7 @@ import type {
   FulfillmentStatus,
   Order,
   OrderItem,
+  PaidFulfillmentStatus,
   PaymentAttempt,
   PaymentMethod,
   PaymentStatus,
@@ -49,6 +50,8 @@ export interface ListOrdersFilter {
   dateFrom?: string;
   dateTo?: string;
 }
+
+export type PaidFulfillmentUpdate = { outcome: "updated"; order: Order } | { outcome: "not-found" | "not-paid" };
 
 export interface OrderStats {
   totalOrders: number;
@@ -239,6 +242,27 @@ export function createOrderStore(baseDir: string) {
     });
   }
 
+  /**
+   * Sets the fulfillment status of an order whose demo payment succeeded, and
+   * refuses any other. The payment status is read under the write lock, so the
+   * decision cannot be overtaken by another write. Setting the status an order
+   * already has writes nothing.
+   */
+  async function updatePaidOrderFulfillment(id: string, status: PaidFulfillmentStatus): Promise<PaidFulfillmentUpdate> {
+    return enqueue(async () => {
+      const orders = await readAll();
+      const index = orders.findIndex((order) => order.id === id);
+      if (index === -1) return { outcome: "not-found" };
+      const current = orders[index];
+      if (current.paymentStatus !== "demo_success") return { outcome: "not-paid" };
+      if (current.fulfillmentStatus === status) return { outcome: "updated", order: current };
+      const updated: Order = { ...current, fulfillmentStatus: status, updatedAt: new Date().toISOString() };
+      orders[index] = updated;
+      await writeAll(orders);
+      return { outcome: "updated", order: updated };
+    });
+  }
+
   async function getOrderStats(): Promise<OrderStats> {
     const orders = await listOrders();
     const totalCustomers = new Set(orders.map((order) => order.customer.email.trim().toLowerCase())).size;
@@ -264,6 +288,7 @@ export function createOrderStore(baseDir: string) {
     listOrders,
     recordPaymentAttempt,
     updateFulfillmentStatus,
+    updatePaidOrderFulfillment,
     getOrderStats,
   };
 }

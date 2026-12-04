@@ -37,6 +37,8 @@ type PaymentPanelProps = {
   /** Proposes a scenario; the server decides and records the outcome. */
   onSimulate: (outcome: PaymentOutcome) => void;
   pending: boolean;
+  /** No payment attempts are left: the controls give way to a link that starts again. */
+  exhausted?: boolean;
 };
 
 /**
@@ -44,7 +46,7 @@ type PaymentPanelProps = {
  * controls. It has no input fields at all, so there is nowhere to type card,
  * bank or password details.
  */
-export function PaymentPanel({ order, onSimulate, pending }: PaymentPanelProps) {
+export function PaymentPanel({ order, onSimulate, pending, exhausted = false }: PaymentPanelProps) {
   const headingId = useId();
   const testingId = useId();
   const provider = PROVIDERS[order.paymentMethod];
@@ -69,29 +71,37 @@ export function PaymentPanel({ order, onSimulate, pending }: PaymentPanelProps) 
         <span>This is a DEMO payment screen. No real payment is processed and no card or bank details are collected.</span>
       </p>
 
-      <Button
-        size="lg"
-        disabled={pending}
-        onClick={() => onSimulate("success")}
-        className={cn(wideButton, "mt-5", provider.payButton)}
-      >
-        Simulate successful payment
-      </Button>
-
-      <div role="group" aria-labelledby={testingId} className="mt-6 border-t border-dashed border-line-strong pt-4">
-        <p id={testingId} className="type-label">
-          Developer testing controls
-        </p>
-        <Button
-          variant="secondary"
-          size="lg"
-          disabled={pending}
-          onClick={() => onSimulate("failure")}
-          className={cn(wideButton, "mt-3 border-dashed text-danger")}
-        >
-          Simulate failed payment
+      {exhausted ? (
+        <Button href="/cart" size="lg" className={cn(wideButton, "mt-5")}>
+          Start a new order
         </Button>
-      </div>
+      ) : (
+        <>
+          <Button
+            size="lg"
+            disabled={pending}
+            onClick={() => onSimulate("success")}
+            className={cn(wideButton, "mt-5", provider.payButton)}
+          >
+            Simulate successful payment
+          </Button>
+
+          <div role="group" aria-labelledby={testingId} className="mt-6 border-t border-dashed border-line-strong pt-4">
+            <p id={testingId} className="type-label">
+              Developer testing controls
+            </p>
+            <Button
+              variant="secondary"
+              size="lg"
+              disabled={pending}
+              onClick={() => onSimulate("failure")}
+              className={cn(wideButton, "mt-3 border-dashed text-danger")}
+            >
+              Simulate failed payment
+            </Button>
+          </div>
+        </>
+      )}
     </section>
   );
 }

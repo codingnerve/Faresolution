@@ -5,11 +5,21 @@ import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { PaymentPanel } from "@/components/checkout/PaymentPanel";
 import { FormAlert, fixFieldsTitle } from "@/components/forms/fields";
-import { payOrderAction } from "@/lib/orders/actions";
+import { payOrderAction, type PayOrderResult } from "@/lib/orders/actions";
+import { hasUsedAllPaymentAttempts, PAYMENT_LIMIT_MESSAGE } from "@/lib/orders/limits";
 import type { Order, PaymentOutcome } from "@/lib/orders/types";
 
 const FAILED = "Payment failed (demo). Nothing was charged, and you can try again.";
+const FAILED_LAST = `Payment failed (demo). Nothing was charged. ${PAYMENT_LIMIT_MESSAGE}`;
 const UNREACHABLE = "We couldn't reach the demo checkout. Check your connection and try again.";
+
+/** What the page does with the server's answer: move on, or say what happened and whether another try is left. */
+export function nextPaymentStep(result: PayOrderResult): { paidPath: string } | { error: string; exhausted: boolean } {
+  if (!result.ok) return { error: result.error, exhausted: result.error === PAYMENT_LIMIT_MESSAGE };
+  if (result.order.paymentStatus === "demo_success") return { paidPath: result.order.confirmationPath };
+  const exhausted = hasUsedAllPaymentAttempts(result.order);
+  return { error: exhausted ? FAILED_LAST : FAILED, exhausted };
+}
 
 /** Runs the simulation for an unpaid order and moves on once the server says it succeeded. */
 export function PaymentView({ order }: { order: Order }) {
@@ -18,6 +28,10 @@ export function PaymentView({ order }: { order: Order }) {
   const [error, setError] = useState<string | null>(null);
   /** Where a just-paid order continues; set until the browser gets there. */
   const [nextPath, setNextPath] = useState<string | null>(null);
+  /** Learnt from an answer on this page; `order` only knows how things stood when it loaded. */
+  const [usedUp, setUsedUp] = useState(false);
+  const exhausted = usedUp || hasUsedAllPaymentAttempts(order);
+  const message = error ?? (exhausted ? PAYMENT_LIMIT_MESSAGE : null);
   const inFlight = useRef(false);
   const visible = useRef(true);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -45,19 +59,16 @@ export function PaymentView({ order }: { order: Order }) {
     setError(null);
     startTransition(async () => {
       try {
-        const result = await payOrderAction({ orderId: order.id, requestedOutcome });
-        if (!result.ok) {
-          setError(result.error);
-          return;
-        }
-        if (result.order.paymentStatus !== "demo_success") {
-          setError(FAILED);
+        const step = nextPaymentStep(await payOrderAction({ orderId: order.id, requestedOutcome }));
+        if ("error" in step) {
+          setError(step.error);
+          if (step.exhausted) setUsedUp(true);
           return;
         }
         // Someone who has already left this page is not pulled onward.
         if (!visible.current) return;
-        setNextPath(result.order.confirmationPath);
-        router.push(result.order.confirmationPath);
+        setNextPath(step.paidPath);
+        router.push(step.paidPath);
       } catch {
         setError(UNREACHABLE);
       } finally {
@@ -80,17 +91,17 @@ export function PaymentView({ order }: { order: Order }) {
 
   return (
     <>
-      <div ref={errorRef} tabIndex={-1} className={error ? "mb-6 rounded-lg" : undefined}>
+      <div ref={errorRef} tabIndex={-1} className={message ? "mb-6 rounded-lg" : undefined}>
         <FormAlert
           showSummary={false}
           items={[]}
           summaryTitle={(count) => fixFieldsTitle(count, "continuing")}
-          retryMessage={error}
+          retryMessage={message}
           fieldHref={(name) => `#${name}`}
           onJump={() => {}}
         />
       </div>
-      <PaymentPanel order={order} onSimulate={simulate} pending={pending} />
+      <PaymentPanel order={order} onSimulate={simulate} pending={pending} exhausted={exhausted} />
       <p role="status" className="type-meta mt-3">
         {pending ? "Processing demo payment…" : null}
       </p>

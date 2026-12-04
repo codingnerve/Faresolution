@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { isAdminAuthenticated } from "@/lib/admin/session";
 import { getProduct } from "@/lib/data";
-import { findOrderLinesProblem, MAX_ORDER_LINES, ORDER_LINES_MESSAGES } from "@/lib/orders/limits";
+import { findOrderLinesProblem, MAX_ORDER_LINES, ORDER_LINES_MESSAGES, PAYMENT_LIMIT_MESSAGE } from "@/lib/orders/limits";
 import { computeOrderTotals, DEMO_COUPON_CODE, demoUnitPriceCents } from "@/lib/orders/pricing";
 import { withoutCustomer } from "@/lib/orders/redact";
 import { orderStore } from "@/lib/orders/store";
@@ -85,6 +85,16 @@ function refuse(error: string): { ok: false; error: string } {
 }
 
 /**
+ * Logs a failure by a fixed message and the error's name and code only. The
+ * error itself is never printed: its message or properties can quote order data.
+ */
+function logFailure(message: string, error: unknown): void {
+  const { name, code } = (error ?? {}) as { name?: unknown; code?: unknown };
+  const kind = [name, code].filter((part) => typeof part === "string").join(", ");
+  console.error(`${message} (${kind || "unknown error"})`);
+}
+
+/**
  * Creates a pending demo order. The client says which products and how many;
  * names, prices, discount, tax and total all come from the server's catalogue.
  * Anything wrong refuses the whole order, so no line is ever silently dropped.
@@ -131,7 +141,7 @@ export async function createOrderAction(input: CreateOrderRequest): Promise<Crea
     });
     return { ok: true, orderId: order.id };
   } catch (error) {
-    console.error("createOrderAction: the demo order could not be saved", error);
+    logFailure("createOrderAction: the demo order could not be saved", error);
     return refuse(SAVE_FAILED);
   }
 }
@@ -139,7 +149,8 @@ export async function createOrderAction(input: CreateOrderRequest): Promise<Crea
 /**
  * Runs one simulated payment for an order. The client names the order and
  * proposes a scenario; the server runs it through the simulator and stores the
- * result. An order that already succeeded is returned as it is.
+ * result. An order that already succeeded is returned as it is; an unpaid one
+ * that has used all its attempts is refused.
  */
 export async function payOrderAction(input: PayOrderRequest): Promise<PayOrderResult> {
   const request = paymentSchema.safeParse(input);
@@ -154,16 +165,17 @@ export async function payOrderAction(input: PayOrderRequest): Promise<PayOrderRe
     const method = order.paymentMethod;
     const { outcome, transactionRef, processedAt } = simulatePayment({ method, requestedOutcome });
     const succeeded = outcome === "success";
-    const updated = await orderStore.recordPaymentAttempt(
+    const recorded = await orderStore.recordPaymentAttempt(
       order.id,
       { id: randomUUID(), method, outcome, transactionRef, processedAt },
       succeeded ? "demo_success" : "demo_failed",
       succeeded ? "processing" : "awaiting_payment",
     );
-    if (!updated) return refuse(ORDER_NOT_FOUND);
-    return { ok: true, order: withoutCustomer(updated) };
+    if (recorded.outcome === "not-found") return refuse(ORDER_NOT_FOUND);
+    if (recorded.outcome === "attempt-limit") return refuse(PAYMENT_LIMIT_MESSAGE);
+    return { ok: true, order: withoutCustomer(recorded.order) };
   } catch (error) {
-    console.error("payOrderAction: the demo payment could not be recorded", error);
+    logFailure("payOrderAction: the demo payment could not be recorded", error);
     return refuse(PAYMENT_NOT_SAVED);
   }
 }
@@ -188,7 +200,7 @@ export async function updateFulfillmentStatusAction(input: UpdateFulfillmentRequ
     if (outcome === "not-paid") return refuse(NOT_PAID);
     return { ok: true };
   } catch (error) {
-    console.error("updateFulfillmentStatusAction: the demo fulfillment status could not be saved", error);
+    logFailure("updateFulfillmentStatusAction: the demo fulfillment status could not be saved", error);
     return refuse(UPDATE_NOT_SAVED);
   }
 }

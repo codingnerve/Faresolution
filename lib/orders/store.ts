@@ -17,10 +17,16 @@
  * writers ever did race, one update would be lost rather than the file being
  * corrupted or a rename racing an ENOENT. This assumes a single Node process
  * (no pm2 cluster mode) - good enough for this demo, not a cross-process lock.
+ *
+ * The file is bounded (see `lib/orders/limits.ts`): it keeps at most
+ * `MAX_STORED_ORDERS` orders and each order `MAX_PAYMENT_ATTEMPTS` attempts.
+ * It holds personal data, so what the store creates is readable by its own user
+ * only, and an unreadable file is reported without quoting it.
  */
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { hasUsedAllPaymentAttempts, MAX_STORED_ORDERS } from "@/lib/orders/limits";
 import { generateOrderReference } from "@/lib/orders/reference";
 import type {
   Customer,
@@ -53,6 +59,22 @@ export interface ListOrdersFilter {
 
 export type PaidFulfillmentUpdate = { outcome: "updated"; order: Order } | { outcome: "not-found" | "not-paid" };
 
+/** "ok" carries the order as it now stands: with the new attempt, or untouched if it had already succeeded. */
+export type PaymentRecord = { outcome: "ok"; order: Order } | { outcome: "not-found" } | { outcome: "attempt-limit" };
+
+/**
+ * `orders.json` is not valid JSON. It deliberately carries neither the parse
+ * error's message nor the error itself: both quote the file, and whatever is
+ * thrown here can end up in the server log.
+ */
+export class OrderFileError extends Error {
+  readonly code = "ORDER_FILE_CORRUPT";
+  constructor() {
+    super("The demo order file could not be parsed.");
+    this.name = "OrderFileError";
+  }
+}
+
 export interface OrderStats {
   totalOrders: number;
   totalCustomers: number;
@@ -76,6 +98,25 @@ function getLockMap(): Map<string, Promise<unknown>> {
     globals.__fresolutionOrderStoreLocks = new Map();
   }
   return globals.__fresolutionOrderStoreLocks;
+}
+
+/**
+ * `orders` cut down to `MAX_STORED_ORDERS`, in their stored order. The oldest
+ * orders without a successful demo payment go first, then the oldest successful
+ * ones. `keepId` (the order being created) is never dropped.
+ */
+function withinCapacity(orders: Order[], keepId: string): Order[] {
+  const excess = orders.length - MAX_STORED_ORDERS;
+  if (excess <= 0) return orders;
+  const paid = (order: Order) => Number(order.paymentStatus === "demo_success");
+  const dropped = new Set(
+    orders
+      .filter((order) => order.id !== keepId)
+      // Stable, so orders created in the same millisecond go in the order they were written.
+      .sort((a, b) => paid(a) - paid(b) || a.createdAt.localeCompare(b.createdAt))
+      .slice(0, excess),
+  );
+  return orders.filter((order) => !dropped.has(order));
 }
 
 /** A date-only `YYYY-MM-DD` upper bound means "through the end of that day". */
@@ -108,23 +149,37 @@ export function createOrderStore(baseDir: string) {
   }
 
   async function readAll(): Promise<Order[]> {
+    let raw: string;
     try {
-      const raw = await readFile(filePath, "utf8");
-      return JSON.parse(raw) as Order[];
+      raw = await readFile(filePath, "utf8");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
       throw error;
     }
+    try {
+      return JSON.parse(raw) as Order[];
+    } catch {
+      throw new OrderFileError();
+    }
   }
 
   async function writeAll(orders: Order[]): Promise<void> {
-    await mkdir(resolvedDir, { recursive: true });
+    // Owner only. The modes apply to what is created here; a directory that
+    // already exists is left as it is.
+    await mkdir(resolvedDir, { recursive: true, mode: 0o700 });
     // Unique per write attempt (not just `${filePath}.tmp`): a second line of
     // defense so that even an unserialized race (e.g. a stray second lock)
     // loses one update instead of corrupting the file or racing a rename.
     const tmpPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
-    await writeFile(tmpPath, JSON.stringify(orders, null, 2), "utf8");
-    await rename(tmpPath, filePath);
+    try {
+      // The new file replaces the old one, so it is the temp file's mode that lasts.
+      await writeFile(tmpPath, JSON.stringify(orders, null, 2), { encoding: "utf8", mode: 0o600, flag: "wx" });
+      await rename(tmpPath, filePath);
+    } catch (error) {
+      // A leftover would be a stray copy of everyone's details. The first error is the one to report.
+      await rm(tmpPath, { force: true }).catch(() => {});
+      throw error;
+    }
   }
 
   function matchesFilter(order: Order, filter?: ListOrdersFilter): boolean {
@@ -168,7 +223,7 @@ export function createOrderStore(baseDir: string) {
         updatedAt: now,
       };
       orders.push(order);
-      await writeAll(orders);
+      await writeAll(withinCapacity(orders, order.id));
       return order;
     });
   }
@@ -199,20 +254,23 @@ export function createOrderStore(baseDir: string) {
 
   /**
    * Appends an attempt and sets both statuses. A succeeded order is final: it
-   * is returned untouched and nothing is written. The check runs under the
-   * write lock, so of several concurrent successes only the first is kept.
+   * is returned untouched and nothing is written. An unpaid order that has used
+   * all its attempts is refused. Both checks run under the write lock, so of
+   * several concurrent successes only the first is kept, and concurrent calls
+   * cannot pass the limit together.
    */
   async function recordPaymentAttempt(
     id: string,
     attempt: PaymentAttempt,
     paymentStatus: PaymentStatus,
     fulfillmentStatus: FulfillmentStatus,
-  ): Promise<Order | null> {
+  ): Promise<PaymentRecord> {
     return enqueue(async () => {
       const orders = await readAll();
       const index = orders.findIndex((order) => order.id === id);
-      if (index === -1) return null;
-      if (orders[index].paymentStatus === "demo_success") return orders[index];
+      if (index === -1) return { outcome: "not-found" };
+      if (orders[index].paymentStatus === "demo_success") return { outcome: "ok", order: orders[index] };
+      if (hasUsedAllPaymentAttempts(orders[index])) return { outcome: "attempt-limit" };
       const updated: Order = {
         ...orders[index],
         paymentAttempts: [...orders[index].paymentAttempts, attempt],
@@ -222,7 +280,7 @@ export function createOrderStore(baseDir: string) {
       };
       orders[index] = updated;
       await writeAll(orders);
-      return updated;
+      return { outcome: "ok", order: updated };
     });
   }
 

@@ -1,9 +1,10 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getProduct } from "@/lib/data";
-import { MAX_ORDER_LINES } from "@/lib/orders/limits";
+import { MAX_ORDER_LINES, MAX_PAYMENT_ATTEMPTS, PAYMENT_LIMIT_MESSAGE } from "@/lib/orders/limits";
 import { computeOrderTotals, demoUnitPriceCents } from "@/lib/orders/pricing";
 import type { Order } from "@/lib/orders/types";
 import { HONEYPOT_ERROR, HONEYPOT_FIELD } from "@/lib/validation";
@@ -369,6 +370,87 @@ describe("payOrderAction: what is persisted and returned", () => {
     expect(result).toEqual({ ok: false, error: expect.stringMatching(/\S/) });
     expect(log).toHaveBeenCalled();
     log.mockRestore();
+  });
+});
+
+describe("payOrderAction: the attempt limit", () => {
+  async function failedTimes(failures: number): Promise<string> {
+    const orderId = await pendingOrderId();
+    for (let i = 0; i < failures; i += 1) expect((await pay({ orderId, requestedOutcome: "failure" })).ok).toBe(true);
+    return orderId;
+  }
+
+  it.each(["failure", "success"] as const)("refuses an 11th payment (%s) and says to start a new order", async (requestedOutcome) => {
+    const orderId = await failedTimes(MAX_PAYMENT_ATTEMPTS);
+    const before = readFileSync(ordersFile(), "utf8");
+    expect(await pay({ orderId, requestedOutcome })).toEqual({ ok: false, error: PAYMENT_LIMIT_MESSAGE });
+    expect(readFileSync(ordersFile(), "utf8")).toBe(before);
+  });
+
+  it("still answers a succeeded order that used every attempt", async () => {
+    const orderId = await failedTimes(MAX_PAYMENT_ATTEMPTS - 1);
+    await pay({ orderId, requestedOutcome: "success" });
+    const again = await pay({ orderId, requestedOutcome: "failure" });
+    expect(again).toMatchObject({ ok: true, order: { paymentStatus: "demo_success" } });
+    expect(storedOrders()[0].paymentAttempts).toHaveLength(MAX_PAYMENT_ATTEMPTS);
+  });
+
+  it("holds the limit when payments arrive together at the boundary", async () => {
+    const orderId = await failedTimes(MAX_PAYMENT_ATTEMPTS - 1);
+    const results = await Promise.all(Array.from({ length: 6 }, () => pay({ orderId, requestedOutcome: "failure" })));
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    for (const result of results.filter((r) => !r.ok)) expect(result).toEqual({ ok: false, error: PAYMENT_LIMIT_MESSAGE });
+    expect(storedOrders()[0].paymentAttempts).toHaveLength(MAX_PAYMENT_ATTEMPTS);
+  });
+});
+
+describe("order actions: what reaches the server log", () => {
+  /** Everything passed to console.error, as the log would print it. */
+  async function logged(run: () => Promise<unknown>): Promise<string> {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await run();
+      expect(log).toHaveBeenCalledTimes(1);
+      return log.mock.calls.flat().map((value) => inspect(value, { depth: 5 })).join(" ");
+    } finally {
+      log.mockRestore();
+    }
+  }
+
+  // JSON.parse quotes the text it choked on.
+  const corrupt = () => writeFileSync(ordersFile(), '[{"email": jamie@example.com}]');
+
+  it.each([
+    ["createOrderAction", () => post(REQUEST)],
+    ["payOrderAction", () => pay({ orderId: "anything", requestedOutcome: "success" })],
+    ["updateFulfillmentStatusAction", () => fulfil({ orderId: "anything", status: "delivered" })],
+  ])("%s quotes nothing from a corrupt order file", async (action, run) => {
+    corrupt();
+    const output = await logged(run);
+    expect(output).toContain(action);
+    expect(output).toContain("OrderFileError");
+    expect(output).toContain("ORDER_FILE_CORRUPT");
+    expect(output).not.toMatch(/jamie|example\.com/);
+  });
+
+  it.each([
+    ["createOrderAction", "createOrder", () => post(REQUEST)],
+    ["payOrderAction", "getOrder", () => pay({ orderId: "anything", requestedOutcome: "success" })],
+    ["updateFulfillmentStatusAction", "updatePaidOrderFulfillment", () => fulfil({ orderId: "anything", status: "delivered" })],
+  ] as const)("%s logs only the name and code of whatever the store throws", async (action, method, run) => {
+    await import("./actions");
+    const { orderStore } = await import("./store");
+    const error = Object.assign(new TypeError("bad row for jamie@example.com"), {
+      code: "EBADROW",
+      row: CUSTOMER,
+      cause: new Error("1 Main St"),
+    });
+    vi.spyOn(orderStore, method).mockRejectedValueOnce(error);
+    const output = await logged(run);
+    expect(output).toContain(action);
+    expect(output).toContain("TypeError");
+    expect(output).toContain("EBADROW");
+    expect(output).not.toMatch(/jamie|Main St|bad row/i);
   });
 });
 

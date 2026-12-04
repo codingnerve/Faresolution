@@ -62,7 +62,7 @@ async function seed(orderStore: Store, name: string, email: string, ...outcomes:
   let order = await orderStore.createOrder(input(name, email));
   for (const [index, outcome] of outcomes.entries()) {
     const succeeded = outcome === "success";
-    const updated = await orderStore.recordPaymentAttempt(
+    const result = await orderStore.recordPaymentAttempt(
       order.id,
       {
         id: `${order.id}-${index}`,
@@ -74,7 +74,8 @@ async function seed(orderStore: Store, name: string, email: string, ...outcomes:
       succeeded ? "demo_success" : "demo_failed",
       succeeded ? "processing" : "awaiting_payment",
     );
-    order = updated!;
+    if (result.outcome !== "ok") throw new Error(`setup failed: ${result.outcome}`);
+    order = result.order;
   }
   return order;
 }

@@ -1,9 +1,24 @@
 /**
- * Which carts can become a demo order. Pure, and used on both sides: `/checkout`
- * explains the problem before anything is sent, and `createOrderAction` refuses
- * it again, because the action can be posted to directly.
+ * The demo checkout's limits. Pure, and safe on both sides. Cart limits:
+ * `/checkout` explains the problem before anything is sent, and
+ * `createOrderAction` refuses it again, because the action can be posted to
+ * directly. Store limits: the checkout is public and unauthenticated and every
+ * request reads the whole order file, so `lib/orders/store.ts` keeps it bounded.
  */
 import { MAX_ITEM_QUANTITY } from "./pricing";
+
+/** Most orders the demo store keeps; creating one beyond this drops an older one. */
+export const MAX_STORED_ORDERS = 500;
+
+/** Most simulated payments one order may record, successful or not. */
+export const MAX_PAYMENT_ATTEMPTS = 10;
+
+export const PAYMENT_LIMIT_MESSAGE = `This demo order has reached its limit of ${MAX_PAYMENT_ATTEMPTS} payment attempts. Please start a new order to try again.`;
+
+/** True when no further payment can be recorded against an unpaid order. */
+export function hasUsedAllPaymentAttempts(order: { paymentAttempts: readonly unknown[] }): boolean {
+  return order.paymentAttempts.length >= MAX_PAYMENT_ATTEMPTS;
+}
 
 /** Most distinct products one demo order may hold. */
 export const MAX_ORDER_LINES = 50;

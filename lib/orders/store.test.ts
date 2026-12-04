@@ -53,8 +53,7 @@ describe("order store", () => {
     });
     const attempt = { id: "a1", method: "paypal" as const, outcome: "success" as const, transactionRef: "DEMO-PAYPAL-abc", processedAt: new Date().toISOString() };
     const updated = await store.recordPaymentAttempt(created.id, attempt, "demo_success", "processing");
-    expect(updated?.paymentStatus).toBe("demo_success");
-    expect(updated?.paymentAttempts).toEqual([attempt]);
+    expect(updated).toMatchObject({ outcome: "ok", order: { paymentStatus: "demo_success", paymentAttempts: [attempt] } });
   });
 
   it("updateFulfillmentStatus changes only that field", async () => {
@@ -118,11 +117,11 @@ describe("order store", () => {
     );
     const stored = await store.getOrder(created.id);
     expect(stored?.paymentAttempts.map((a) => a.id)).toEqual(["a0"]);
-    for (const result of results) expect(result).toEqual(stored);
+    for (const result of results) expect(result).toEqual({ outcome: "ok", order: stored });
 
     // A late failure changes nothing either.
     const late = await store.recordPaymentAttempt(created.id, { ...attempt("late"), outcome: "failure" }, "demo_failed", "awaiting_payment");
-    expect(late).toEqual(stored);
+    expect(late).toEqual({ outcome: "ok", order: stored });
     expect(await store.getOrder(created.id)).toEqual(stored);
   });
 

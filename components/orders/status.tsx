@@ -5,8 +5,8 @@ import { cn } from "@/lib/utils";
 
 export const METHOD_LABELS: Record<PaymentMethod, string> = {
   card: "Test card",
-  paypal: "PayPal (demo)",
-  razorpay: "Razorpay (demo)",
+  paypal: "PayPal",
+  razorpay: "Razorpay",
 };
 
 /** In the order the admin's status filter offers them. */
@@ -20,7 +20,7 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
 export const FULFILLMENT_LABELS: Record<FulfillmentStatus, string> = {
   awaiting_payment: "Awaiting payment",
   processing: "Processing",
-  delivered: "Delivered (demo)",
+  delivered: "Delivered",
 };
 
 const STATUS_STYLES: Record<PaymentStatus, { tone: BadgeTone; className?: string }> = {
@@ -29,6 +29,11 @@ const STATUS_STYLES: Record<PaymentStatus, { tone: BadgeTone; className?: string
   demo_success: { tone: "success" },
   demo_failed: { tone: "neutral", className: "border-danger/30 bg-danger-tint text-danger" },
 };
+
+/** Marks an amount that is not the vendor's published price. */
+export function SamplePriceTag({ className }: { className?: string }) {
+  return <Badge className={cn("border-amber-ink/30 bg-amber-tint text-amber-ink", className)}>Sample price</Badge>;
+}
 
 export function PaymentStatusBadge({ status, className }: { status: PaymentStatus; className?: string }) {
   const style = STATUS_STYLES[status];

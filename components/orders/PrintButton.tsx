@@ -8,7 +8,7 @@ export function PrintButton() {
   return (
     <Button variant="secondary" onClick={() => window.print()} className="print:hidden">
       <Printer aria-hidden="true" />
-      Print this demo record
+      Print this record
     </Button>
   );
 }

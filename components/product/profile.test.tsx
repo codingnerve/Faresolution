@@ -1,9 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PlanCards } from "@/components/product/PlanCards";
+import { PriceGlance } from "@/components/product/PriceGlance";
 import { ProductFacts } from "@/components/product/ProductFacts";
 import { ProductHeader } from "@/components/product/ProductHeader";
 import { RatingsSummary, ReviewsEmptyState } from "@/components/product/ProductReviews";
+import { RecommendedSoftware } from "@/components/product/RecommendedSoftware";
 import { ScreenshotFrame } from "@/components/product/ScreenshotFrame";
 import { SimilarComparison } from "@/components/product/SimilarComparison";
 import { getProductProfile } from "@/lib/products/profile";
@@ -45,28 +47,21 @@ describe("ProductHeader", () => {
     expect(save).not.toContain("aria-label");
   });
 
-  it("links the vendor website in a new tab without sponsored or nofollow", async () => {
-    const { product, vendor, primaryCategory } = await profile();
-    const html = renderToStaticMarkup(
-      <ProductHeader product={product} vendor={vendor} primaryCategory={primaryCategory} />,
-    );
-    const link = html.match(/<a[^>]*href="https:\/\/www\.hubspot\.com\/products\/crm"[^>]*>/)?.[0] ?? "";
-    expect(link).toContain('target="_blank"');
-    expect(link).toContain('rel="noopener noreferrer"');
-    expect(link).not.toMatch(/sponsored|nofollow/);
-  });
+});
 
-  it("drops the website link for a non-http address", async () => {
-    const { product, vendor, primaryCategory } = await profile();
-    const html = renderToStaticMarkup(
-      <ProductHeader
-        product={{ ...product, website: "javascript:alert(1)" }}
-        vendor={vendor}
-        primaryCategory={primaryCategory}
-      />,
-    );
-    expect(html).not.toContain("Visit website");
-    expect(html).not.toContain("javascript:");
+describe("no buttons out to the vendor", () => {
+  it("offers none in the header, the price card or the recommended software", async () => {
+    const { product, vendor, primaryCategory, alternatives, vendorNames } = await profile();
+    const recommended = renderToStaticMarkup(<RecommendedSoftware alternatives={alternatives} vendorNames={vendorNames} />);
+    for (const html of [
+      renderToStaticMarkup(<ProductHeader product={product} vendor={vendor} primaryCategory={primaryCategory} />),
+      renderToStaticMarkup(<PriceGlance product={product} />),
+      recommended,
+    ]) {
+      expect(html).not.toContain("Visit website");
+      expect(html).not.toMatch(/href="https?:/);
+    }
+    expect(recommended.match(/>View profile</g)).toHaveLength(alternatives.length);
   });
 });
 

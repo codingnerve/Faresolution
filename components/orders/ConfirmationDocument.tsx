@@ -1,7 +1,8 @@
 import { useId, type ReactNode } from "react";
 import { PrintButton } from "@/components/orders/PrintButton";
-import { METHOD_LABELS, PaymentStatusBadge } from "@/components/orders/status";
+import { METHOD_LABELS, PaymentStatusBadge, SamplePriceTag } from "@/components/orders/status";
 import { formatCents } from "@/lib/orders/format";
+import { DEMO_TAX_RATE } from "@/lib/orders/pricing";
 import type { Order } from "@/lib/orders/types";
 import { cn } from "@/lib/utils";
 
@@ -42,8 +43,8 @@ function deliveryNote(order: Order, variant: ConfirmationDocumentProps["variant"
   const delivered = order.fulfillmentStatus === "delivered";
   if (variant === "admin") return `Demo delivery: ${delivered ? "marked" : "not yet marked"} delivered.`;
   return delivered
-    ? 'Your (demo) order has been marked as "delivered".'
-    : 'Your (demo) software will be "delivered" within 24 hours.';
+    ? 'Your order has been marked as "delivered".'
+    : 'Delivery is simulated: your order will be shown as "delivered" within 24 hours.';
 }
 
 /**
@@ -75,7 +76,7 @@ export function ConfirmationDocument({ order, variant }: ConfirmationDocumentPro
       <div>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 id={headingId} className="type-h2 text-navy">
-            Demo order record
+            Order record
           </h2>
           {variant === "customer" && <PrintButton />}
         </div>
@@ -111,7 +112,7 @@ export function ConfirmationDocument({ order, variant }: ConfirmationDocumentPro
       {/* Scrolls inside itself if amounts ever outgrow a narrow screen, never the page. */}
       <div className="overflow-x-auto print:overflow-visible">
         <table className="w-full border-collapse text-left text-xs sm:text-sm">
-          <caption className="type-h3 mb-2 text-left text-navy">Items (demo prices)</caption>
+          <caption className="type-h3 mb-2 text-left text-navy">Items</caption>
           {/* Unbreakable, so browsers repeat it, and the warning in it, on each printed page. */}
           <thead className="break-inside-avoid">
             <tr className="hidden print:table-row">
@@ -141,6 +142,12 @@ export function ConfirmationDocument({ order, variant }: ConfirmationDocumentPro
               <tr key={item.productSlug} className="break-inside-avoid">
                 <th scope="row" className="border-b border-line py-2 align-top font-medium wrap-anywhere text-ink">
                   {item.productName}
+                  {item.samplePrice && (
+                    <>
+                      {" "}
+                      <SamplePriceTag className="mt-1" />
+                    </>
+                  )}
                 </th>
                 <td className={cell}>{item.quantity}</td>
                 <td className={cell}>{formatCents(item.unitPriceCents)}</td>
@@ -157,19 +164,19 @@ export function ConfirmationDocument({ order, variant }: ConfirmationDocumentPro
           <Total label="Subtotal" amount={formatCents(order.subtotalCents)} />
           {(order.couponCode || order.discountCents > 0) && (
             <Total
-              label={order.couponCode ? `Demo discount (${order.couponCode})` : "Demo discount"}
+              label={order.couponCode ? `Discount (${order.couponCode})` : "Discount"}
               amount={`−${formatCents(order.discountCents)}`}
             />
           )}
-          <Total label="Demo tax" amount={formatCents(order.taxCents)} />
-          <Total label="Demo total" amount={formatCents(order.totalCents)} total />
+          <Total label={`Tax (${Math.round(DEMO_TAX_RATE * 100)}%)`} amount={formatCents(order.taxCents)} />
+          <Total label="Total (not charged)" amount={formatCents(order.totalCents)} total />
         </dl>
 
         {order.paymentStatus === "demo_success" && (
           <div className="rounded-md border border-line-strong bg-surface-alt p-4 text-sm">
             <p>{deliveryNote(order, variant)}</p>
             <p className="mt-2 font-semibold text-navy">
-              This is a demonstration environment: no software is actually sent automatically.
+              No software is actually sent: this is a test environment.
             </p>
           </div>
         )}

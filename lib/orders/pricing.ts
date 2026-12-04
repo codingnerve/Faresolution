@@ -30,6 +30,23 @@ export function demoUnitPriceCents(product: Pick<Product, "pricing">): number {
 }
 
 /**
+ * Whether the checkout's amount for a product is a sample rather than its
+ * published starting price: the fallback, or a figure published only in another
+ * currency, which the checkout counts as dollars. Such amounts are labelled.
+ */
+export function isSamplePrice(product: Pick<Product, "pricing">): boolean {
+  const price = product.pricing.startingPrice;
+  if (isFreePrice(price)) return false;
+  const amount = priceParts(price)?.amount ?? "";
+  return !/^\$?\d/.test(amount);
+}
+
+/** The per-unit sample amount in cents, or `null` where the checkout uses the published price. */
+export function sampleUnitPriceCents(product: Pick<Product, "pricing">): number | null {
+  return isSamplePrice(product) ? demoUnitPriceCents(product) : null;
+}
+
+/**
  * Subtotal, demo coupon discount, tax on the discounted subtotal, and total,
  * all in cents. The coupon code is matched case-insensitively after trimming.
  */

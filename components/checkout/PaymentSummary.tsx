@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { SamplePriceTag } from "@/components/orders/status";
 import { formatCents } from "@/lib/orders/format";
 import { DEMO_TAX_RATE } from "@/lib/orders/pricing";
 import type { Order } from "@/lib/orders/types";
@@ -38,9 +39,10 @@ export function PaymentSummary({ order, className }: { order: Order; className?:
           <li key={item.productSlug} className="flex items-start justify-between gap-4 py-3 text-sm">
             <span className="min-w-0">
               <span className="block font-medium wrap-anywhere text-navy">{item.productName}</span>
-              <span className="type-meta tabular-nums">
+              <span className="type-meta block tabular-nums">
                 {item.quantity} &times; {formatCents(item.unitPriceCents)}
               </span>
+              {item.samplePrice && <SamplePriceTag className="mt-1" />}
             </span>
             <span className="text-ink tabular-nums">{formatCents(item.unitPriceCents * item.quantity)}</span>
           </li>

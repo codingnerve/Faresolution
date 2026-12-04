@@ -376,7 +376,7 @@ describe("OrdersTable", () => {
       "Jamie Lee",
       "jamie@example.com",
       "2026-12-04 08:05 UTC",
-      "PayPal (demo)",
+      "PayPal",
       "Demo payment successful",
       "$21.60",
       "Processing",

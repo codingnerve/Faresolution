@@ -64,12 +64,20 @@ beforeEach(() => {
 describe("CartItemRow", () => {
   const html = renderToStaticMarkup(<CartItemRow line={LINE} onQuantityChange={() => {}} onRemove={() => {}} />);
 
-  it("shows the product, its demo unit price, quantity and line total", () => {
+  it("shows the product, its unit price, quantity and line total", () => {
     expect(html).toContain('href="/products/hubspot-crm"');
     expect(html).toContain("HubSpot CRM");
-    expect(html).toContain("$15.00 each (demo price)");
+    expect(html).toContain("$15.00 each");
+    expect(html).not.toMatch(/demo|Sample price/i);
     expect(html).toContain('value="3"');
     expect(html).toContain("$45.00");
+  });
+
+  it("labels a sample price as one", () => {
+    const sample = renderToStaticMarkup(
+      <CartItemRow line={{ ...LINE, samplePrice: true }} onQuantityChange={() => {}} onRemove={() => {}} />,
+    );
+    expect(sample).toContain(">Sample price<");
   });
 
   it("names the quantity control and the remove button after the product", () => {
@@ -82,17 +90,17 @@ describe("CartSummary", () => {
   it("lists subtotal, tax and total, with no discount row until a code is applied", () => {
     expect(rows(summary())).toEqual([
       ["Subtotal", "$60.00"],
-      ["Demo tax (8%)", "$4.80"],
+      ["Tax (8%)", "$4.80"],
       ["Total", "$64.80"],
     ]);
   });
 
-  it("adds the demo discount row when the code is applied", () => {
+  it("adds the discount row when the code is applied", () => {
     const html = summary({ coupon: "DEMO10" });
     expect(rows(html)).toEqual([
       ["Subtotal", "$60.00"],
-      ["Demo discount (DEMO10)", "−$6.00"],
-      ["Demo tax (8%)", "$4.32"],
+      ["Discount (DEMO10)", "−$6.00"],
+      ["Tax (8%)", "$4.32"],
       ["Total", "$58.32"],
     ]);
     expect(html).toMatch(/role="status"[^>]*>Code DEMO10 applied\.</);
@@ -114,8 +122,8 @@ describe("CartSummary", () => {
     expect(html).toMatch(new RegExp(`<input[^>]*aria-invalid="true"[^>]*aria-describedby="${errorId}"`));
   });
 
-  it("says the pricing is simulated", () => {
-    expect(summary()).toContain("Pricing is simulated for this demo build. No real purchase or payment is made.");
+  it("leaves the test notice to the page, which has one already", () => {
+    expect(summary()).not.toMatch(/simulated|no real/i);
   });
 });
 
@@ -155,10 +163,12 @@ describe("/cart page", () => {
     expect(brandedTitle(metadata.title as string).length).toBeLessThanOrEqual(MAX_TITLE_LENGTH);
   });
 
-  it("says visibly in the server render that this is a demo", () => {
+  it("says visibly in the server render, once, that this is a test", () => {
     const html = renderToStaticMarkup(<CartPage />);
-    expect(html).toMatch(/<h1[^>]*>Demo cart<\/h1>/);
-    expect(html).toContain("Demo checkout.");
-    expect(html).toContain("no real purchase or payment");
+    expect(html).toMatch(/<h1[^>]*>Cart<\/h1>/);
+    expect(html.match(/<aside[^>]*aria-label="About this checkout"/g)).toHaveLength(1);
+    expect(html).toContain("Test checkout.");
+    expect(html).toContain("nothing is bought, charged or delivered");
+    expect(html.match(/simulated/gi)).toHaveLength(1);
   });
 });

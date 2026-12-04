@@ -6,10 +6,11 @@ import { ConfirmationDocument } from "@/components/orders/ConfirmationDocument";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { Button } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Container";
+import { withSamplePriceMarks } from "@/lib/orders/sample-prices";
 import { orderStore } from "@/lib/orders/store";
 import { buildMetadata } from "@/lib/seo";
 
-const title = "Demo order summary";
+const title = "Test order summary";
 const description =
   "The record of one test order from Faresolution's demo checkout. No real payment is made and nothing is sent.";
 
@@ -40,10 +41,10 @@ async function OrderRecord({ params }: Params) {
       {order.paymentStatus === "demo_failed" && (
         <div className="mb-8 flex flex-wrap items-center justify-between gap-4 print:hidden">
           <p className="type-body text-ink">That test payment failed. Nothing was charged.</p>
-          <Button href={payPath}>Try the demo payment again</Button>
+          <Button href={payPath}>Try the test payment again</Button>
         </div>
       )}
-      <ConfirmationDocument order={order} variant="customer" />
+      <ConfirmationDocument order={await withSamplePriceMarks(order)} variant="customer" />
     </>
   );
 }
@@ -54,19 +55,14 @@ export default function OrderConfirmationPage({ params }: PageProps<"/order-conf
     <div data-demo-record-page="">
       <header className="border-b border-line bg-surface-alt print:hidden">
         <Container width="narrow" className="py-8 sm:py-12">
-          <Breadcrumbs
-            items={[{ label: "Home", href: "/" }, { label: "Demo cart", href: "/cart" }, { label: title }]}
-          />
-          <p className="type-label mt-6">Test mode</p>
-          <h1 className="type-h1 mt-2 text-navy">{title}</h1>
-          <p className="type-body mt-3 text-subtle">
-            The result of a test order. There was no real payment, and nothing is sent.
-          </p>
+          {/* The record below opens with the test banner, which is this screen's notice, on paper too. */}
+          <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Cart", href: "/cart" }, { label: title }]} />
+          <h1 className="type-h1 mt-6 text-navy">{title}</h1>
         </Container>
       </header>
 
       <Container width="narrow" className="py-10 sm:py-14 print:max-w-none print:p-0">
-        <Suspense fallback={<p className="type-body text-subtle">Loading your demo order&hellip;</p>}>
+        <Suspense fallback={<p className="type-body text-subtle">Loading your test order&hellip;</p>}>
           <OrderRecord params={params} />
         </Suspense>
       </Container>

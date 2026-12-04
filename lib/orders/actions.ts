@@ -16,7 +16,7 @@ import {
   ORDER_LINES_MESSAGES,
   PAYMENT_LIMIT_MESSAGE,
 } from "@/lib/orders/limits";
-import { computeOrderTotals, DEMO_COUPON_CODE, demoUnitPriceCents } from "@/lib/orders/pricing";
+import { computeOrderTotals, DEMO_COUPON_CODE, demoUnitPriceCents, isSamplePrice } from "@/lib/orders/pricing";
 import { withoutCustomer } from "@/lib/orders/redact";
 import { generateTransactionRef } from "@/lib/orders/reference";
 import { orderStore } from "@/lib/orders/store";
@@ -160,6 +160,7 @@ export async function createOrderAction(input: CreateOrderRequest): Promise<Crea
         productName: product.name,
         unitPriceCents: demoUnitPriceCents(product),
         quantity,
+        ...(isSamplePrice(product) && { samplePrice: true }),
       });
     }
     const { couponApplied, ...totals } = computeOrderTotals(orderItems, couponCode);

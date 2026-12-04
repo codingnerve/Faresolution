@@ -18,6 +18,8 @@ export interface CartLine {
   brandColor: string;
   logo?: VendorLogo;
   unitPriceCents: number;
+  /** The amount is a sample, not the vendor's published price. */
+  samplePrice?: boolean;
   quantity: number;
   lineTotalCents: number;
 }
@@ -48,6 +50,7 @@ export function useCart(): UseCart {
         brandColor: product.brandColor,
         logo: product.logo,
         unitPriceCents: product.unitPriceCents,
+        samplePrice: product.samplePrice,
         quantity: entry.quantity,
         lineTotalCents: product.unitPriceCents * entry.quantity,
       });

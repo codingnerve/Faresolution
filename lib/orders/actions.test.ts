@@ -141,6 +141,23 @@ describe("createOrderAction: the persisted order", () => {
     expect(order.customer).toEqual(CUSTOMER);
   });
 
+  it("marks the items charged at a sample price, whatever the client says", async () => {
+    await post({
+      ...REQUEST,
+      items: [
+        { slug: "hubspot-crm", quantity: 1, samplePrice: true },
+        { slug: "outreach", quantity: 1, samplePrice: false },
+        { slug: "n8n", quantity: 1 },
+      ],
+    });
+    const [order] = storedOrders();
+    expect(order.items.map((item) => [item.productSlug, item.samplePrice])).toEqual([
+      ["hubspot-crm", undefined],
+      ["outreach", true],
+      ["n8n", true],
+    ]);
+  });
+
   it("applies the demo coupon itself and stores its canonical spelling", async () => {
     await post({ ...REQUEST, couponCode: "  demo10 " });
     const [order] = storedOrders();

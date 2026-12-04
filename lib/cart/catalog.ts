@@ -7,7 +7,7 @@
  */
 import { getProducts } from "@/lib/data";
 import type { VendorLogo } from "@/lib/data";
-import { demoUnitPriceCents } from "@/lib/orders/pricing";
+import { demoUnitPriceCents, isSamplePrice } from "@/lib/orders/pricing";
 
 export interface CartCatalogEntry {
   slug: string;
@@ -15,6 +15,8 @@ export interface CartCatalogEntry {
   brandColor: string;
   logo?: VendorLogo;
   unitPriceCents: number;
+  /** The amount is a sample, not the vendor's published price. */
+  samplePrice?: boolean;
 }
 
 export type CartCatalog = CartCatalogEntry[];
@@ -29,6 +31,7 @@ export function getCartCatalog(): Promise<CartCatalog> {
       brandColor: p.brandColor,
       logo: p.logo,
       unitPriceCents: demoUnitPriceCents(p),
+      ...(isSamplePrice(p) && { samplePrice: true }),
     })),
   );
   return cached;

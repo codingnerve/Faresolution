@@ -1,4 +1,4 @@
-import { ArrowUpRight, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import Link from "next/link";
 import { productHref } from "@/components/layout/navigation";
 import { Badge } from "@/components/ui/Badge";
@@ -6,7 +6,7 @@ import { buttonClasses } from "@/components/ui/Button";
 import { ProductLogo } from "@/components/ui/ProductLogo";
 import { Rating } from "@/components/ui/Rating";
 import type { Alternative } from "@/lib/alternatives/score";
-import { cn, isWebUrl } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { PriceDisplay } from "./PlanCards";
 
 type RecommendedSoftwareProps = {
@@ -16,10 +16,10 @@ type RecommendedSoftwareProps = {
 };
 
 /**
- * Similar products as buying cards: who makes it, what it costs to start, why
- * it is recommended here (the alternatives engine's strongest reason), and the
- * two next steps. Recommendations come from catalogue similarity only, never
- * from payment.
+ * Similar products as cards: who makes it, what it costs to start, why it is
+ * recommended here (the alternatives engine's strongest reason), and a link to
+ * its profile. Recommendations come from catalogue similarity only, never from
+ * payment.
  */
 export function RecommendedSoftware({ alternatives, vendorNames, className }: RecommendedSoftwareProps) {
   if (alternatives.length === 0) return null;
@@ -27,7 +27,6 @@ export function RecommendedSoftware({ alternatives, vendorNames, className }: Re
     <ul className={cn("grid gap-4 md:grid-cols-2", className)}>
       {alternatives.map(({ product: p, reasons }) => {
         const href = productHref(p.slug);
-        const website = isWebUrl(p.website) ? p.website : null;
         const freePlan = p.pricing.freePlan === true;
         return (
           <li key={p.slug}>
@@ -63,22 +62,14 @@ export function RecommendedSoftware({ alternatives, vendorNames, className }: Re
                 </p>
               )}
 
-              <div className="mt-auto grid grid-cols-2 gap-2 pt-5">
-                <Link href={href} className={buttonClasses({ variant: "secondary", size: "sm" })} aria-label={`View ${p.name} profile`}>
+              <div className="mt-auto pt-5">
+                <Link
+                  href={href}
+                  className={buttonClasses({ variant: "secondary", size: "sm", className: "w-full" })}
+                  aria-label={`View ${p.name} profile`}
+                >
                   View profile
                 </Link>
-                {website ? (
-                  <a
-                    href={website}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={buttonClasses({ variant: "primary", size: "sm" })}
-                  >
-                    Visit website
-                    <ArrowUpRight aria-hidden="true" strokeWidth={2} />
-                    <span className="sr-only"> for {p.name} (opens in a new tab)</span>
-                  </a>
-                ) : null}
               </div>
             </article>
           </li>

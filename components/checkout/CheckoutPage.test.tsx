@@ -81,16 +81,16 @@ describe("CheckoutForm", () => {
     }
   });
 
-  it("offers a test card (chosen first), PayPal and Razorpay as one radio choice, each labelled as simulated", () => {
+  it("offers a test card (chosen first), PayPal and Razorpay as one radio choice, said once to contact no one", () => {
     const html = form();
     const radios = inputs(html).filter((tag) => tag.includes('type="radio"'));
     expect(radios.map((tag) => tag.match(/value="([^"]+)"/)?.[1])).toEqual(["card", "paypal", "razorpay"]);
     expect(new Set(radios.map((tag) => tag.match(/name="([^"]+)"/)?.[1])).size).toBe(1);
     expect(radios.filter((tag) => tag.includes('checked=""'))).toEqual([expect.stringContaining('value="card"')]);
-    expect(html.match(/>Simulated</g)).toHaveLength(3);
+    expect(html).not.toMatch(/>Simulated</);
+    expect(html).toContain("No payment provider is contacted. Card payments take test card numbers only.");
     expect(html).toContain('src="/logos/paypal.svg"');
     expect(html).toContain("Razorpay");
-    expect(html).toContain("Simulated");
   });
 
   it("asks for no card, bank or password details: test cards are entered on the payment step", () => {
@@ -103,11 +103,12 @@ describe("CheckoutForm", () => {
     expect(fields.join(" ")).not.toMatch(/card|cvv|cvc|iban|password|account/i);
   });
 
-  it("carries a hidden honeypot and says by the button that this is a demo", () => {
+  it("carries a hidden honeypot, and its button names a test payment", () => {
     const html = form();
     expect(html).toContain(`name="${HONEYPOT_FIELD}"`);
-    expect(html).toContain("no real payment");
-    expect(html).toContain("order store");
+    expect(html).toContain('aria-label="Checkout details"');
+    expect(html).toContain(">Continue to test payment<");
+    expect(form(true)).toContain(">Placing test order…<");
   });
 
   it("cannot be submitted again while an order is being placed", () => {
@@ -158,11 +159,20 @@ describe("CheckoutView", () => {
     browser.coupon = "DEMO10";
     const html = view();
     expect(html).toContain("HubSpot CRM");
-    expect(html).toContain("Demo discount (DEMO10)");
+    expect(html).toContain("Discount (DEMO10)");
     expect(html).toContain("$58.32");
-    expect(html).toContain('aria-label="Demo checkout details"');
+    expect(html).toContain('aria-label="Checkout details"');
+    expect(html).not.toContain("Sample price");
     const forms = html.match(/<\/?form\b/g);
     expect(forms).toEqual(["<form", "</form", "<form", "</form"]);
+  });
+});
+
+describe("CheckoutView with a sample price", () => {
+  it("labels the line that has one", () => {
+    browser.mounted = true;
+    browser.lines = [{ ...LINE, samplePrice: true }];
+    expect(view()).toContain(">Sample price<");
   });
 });
 
@@ -172,9 +182,9 @@ describe("/checkout page", () => {
     expect(brandedTitle(metadata.title as string).length).toBeLessThanOrEqual(MAX_TITLE_LENGTH);
   });
 
-  it("says visibly in the server render that this is a demo and where details are stored", () => {
+  it("says visibly in the server render that this is a test and where details are stored", () => {
     const html = renderToStaticMarkup(<CheckoutPage />);
-    expect(html).toMatch(/<h1[^>]*>Demo checkout<\/h1>/);
+    expect(html).toMatch(/<h1[^>]*>Checkout<\/h1>/);
     expect(html).toContain("This is a test.");
     expect(html).toContain("No real payment");
     expect(html).toContain("order store on our server");

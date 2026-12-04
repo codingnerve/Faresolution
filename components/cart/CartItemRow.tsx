@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import Link from "next/link";
 import { QuantityStepper } from "@/components/cart/QuantityStepper";
 import { productHref } from "@/components/layout/navigation";
+import { SamplePriceTag } from "@/components/orders/status";
 import { ProductLogo } from "@/components/ui/ProductLogo";
 import type { CartLine } from "@/lib/cart/useCart";
 import { formatCents } from "@/lib/orders/format";
@@ -12,7 +13,7 @@ type CartItemRowProps = {
   onRemove: (slug: string) => void;
 };
 
-/** One cart line: product, demo unit price, quantity, line total and remove. */
+/** One cart line: product, unit price (marked when it is a sample), quantity, line total and remove. */
 export function CartItemRow({ line, onQuantityChange, onRemove }: CartItemRowProps) {
   return (
     <div className="rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5">
@@ -24,7 +25,10 @@ export function CartItemRow({ line, onQuantityChange, onRemove }: CartItemRowPro
               {line.name}
             </Link>
           </h3>
-          <p className="type-meta tabular-nums">{formatCents(line.unitPriceCents)} each (demo price)</p>
+          <p className="type-meta flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+            <span>{formatCents(line.unitPriceCents)} each</span>
+            {line.samplePrice && <SamplePriceTag />}
+          </p>
         </div>
         <button
           type="button"

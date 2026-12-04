@@ -32,7 +32,8 @@ function Row({ label, amount, total = false }: { label: string; amount: string; 
 
 /**
  * Order totals with the coupon field. It has its own `<form>` (so Enter applies
- * the code): place it beside another form, never inside one.
+ * the code): place it beside another form, never inside one. The page around it
+ * carries the test notice.
  */
 export function CartSummary({ totals, couponCode, onCouponCodeChange, onApplyCoupon, couponError }: CartSummaryProps) {
   const id = useId();
@@ -48,9 +49,9 @@ export function CartSummary({ totals, couponCode, onCouponCodeChange, onApplyCou
       <dl className="mt-4 space-y-3">
         <Row label="Subtotal" amount={formatCents(totals.subtotalCents)} />
         {totals.couponApplied && (
-          <Row label={`Demo discount (${DEMO_COUPON_CODE})`} amount={`−${formatCents(totals.discountCents)}`} />
+          <Row label={`Discount (${DEMO_COUPON_CODE})`} amount={`−${formatCents(totals.discountCents)}`} />
         )}
-        <Row label={`Demo tax (${Math.round(DEMO_TAX_RATE * 100)}%)`} amount={formatCents(totals.taxCents)} />
+        <Row label={`Tax (${Math.round(DEMO_TAX_RATE * 100)}%)`} amount={formatCents(totals.taxCents)} />
         <Row label="Total" amount={formatCents(totals.totalCents)} total />
       </dl>
 
@@ -94,8 +95,6 @@ export function CartSummary({ totals, couponCode, onCouponCodeChange, onApplyCou
           {totals.couponApplied ? `Code ${DEMO_COUPON_CODE} applied.` : ""}
         </p>
       </form>
-
-      <p className="type-meta mt-4">Pricing is simulated for this demo build. No real purchase or payment is made.</p>
     </section>
   );
 }

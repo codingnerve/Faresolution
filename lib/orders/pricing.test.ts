@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Product } from "@/lib/data/types";
-import { computeOrderTotals, demoUnitPriceCents, DEMO_FALLBACK_PRICE_CENTS, DEMO_TAX_RATE } from "./pricing";
+import {
+  computeOrderTotals,
+  demoUnitPriceCents,
+  DEMO_FALLBACK_PRICE_CENTS,
+  DEMO_TAX_RATE,
+  isSamplePrice,
+  sampleUnitPriceCents,
+} from "./pricing";
 
 /** A product stub carrying only the starting price the pricing math reads. */
 function productPricedAt(startingPrice: string | null): Pick<Product, "pricing"> {
@@ -38,5 +45,22 @@ describe("computeOrderTotals", () => {
   it("rounds tax to the nearest cent", () => {
     const totals = computeOrderTotals([{ unitPriceCents: 999, quantity: 1 }], null);
     expect(totals.taxCents).toBe(Math.round(999 * DEMO_TAX_RATE));
+  });
+});
+
+describe("isSamplePrice", () => {
+  it("is false where the checkout's amount is the published one: free, or in dollars", () => {
+    for (const price of ["Free", "$0/mo", "$15/user/mo", "From $1,200/yr", "$0.10/resource/mo"]) {
+      expect(isSamplePrice(productPricedAt(price)), price).toBe(false);
+      expect(sampleUnitPriceCents(productPricedAt(price)), price).toBeNull();
+    }
+  });
+
+  it("is true for the fallback, and for an amount published only in another currency", () => {
+    for (const price of [null, "", "Usage-based", "Contact sales", "€20/mo", "£9/mo", "₹499/mo"]) {
+      expect(isSamplePrice(productPricedAt(price)), String(price)).toBe(true);
+    }
+    expect(sampleUnitPriceCents(productPricedAt(null))).toBe(DEMO_FALLBACK_PRICE_CENTS);
+    expect(sampleUnitPriceCents(productPricedAt("€20/mo"))).toBe(2000);
   });
 });

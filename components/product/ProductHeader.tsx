@@ -1,14 +1,14 @@
-import { ArrowUpRight, CalendarCheck, PenLine } from "lucide-react";
+import { CalendarCheck, PenLine } from "lucide-react";
 import Link from "next/link";
 import { AddToCartButton } from "@/components/cart/AddToCartButton";
 import { CompareButton } from "@/components/compare/CompareButton";
 import { categoryHref, reviewWriteHref } from "@/components/layout/navigation";
 import { Badge } from "@/components/ui/Badge";
-import { Button, buttonClasses } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
 import { ProductLogo } from "@/components/ui/ProductLogo";
 import { Rating } from "@/components/ui/Rating";
 import type { Category, Product, Vendor } from "@/lib/data";
-import { isWebUrl } from "@/lib/utils";
+import { sampleUnitPriceCents } from "@/lib/orders/pricing";
 import { SaveButton } from "./SaveButton";
 
 type ProductHeaderProps = {
@@ -22,7 +22,6 @@ type ProductHeaderProps = {
  * tagline, review status and the profile actions.
  */
 export function ProductHeader({ product, vendor, primaryCategory }: ProductHeaderProps) {
-  const website = isWebUrl(product.website) ? product.website : null;
   const startingPrice = product.pricing.startingPrice?.trim() || null;
 
   return (
@@ -68,7 +67,7 @@ export function ProductHeader({ product, vendor, primaryCategory }: ProductHeade
 
       {/* Capped so the actions wrap instead of squeezing the title column. */}
       <div className="flex flex-wrap gap-2.5 lg:max-w-md lg:justify-end">
-        <AddToCartButton slug={product.slug} name={product.name} />
+        <AddToCartButton slug={product.slug} name={product.name} sampleUnitPriceCents={sampleUnitPriceCents(product)} />
         <Button href={`/contact?product=${encodeURIComponent(product.slug)}`} variant="secondary">
           <CalendarCheck aria-hidden="true" strokeWidth={1.75} />
           Request demo
@@ -79,18 +78,6 @@ export function ProductHeader({ product, vendor, primaryCategory }: ProductHeade
         </Button>
         <SaveButton slug={product.slug} name={product.name} />
         <CompareButton slug={product.slug} name={product.name} size="md" />
-        {website && (
-          <a
-            href={website}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={buttonClasses({ variant: "ghost", size: "sm" })}
-          >
-            Visit website
-            <ArrowUpRight aria-hidden="true" strokeWidth={2} />
-            <span className="sr-only"> (opens in a new tab)</span>
-          </a>
-        )}
       </div>
     </div>
   );

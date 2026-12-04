@@ -24,6 +24,8 @@ export interface OrderItem {
   productName: string;
   unitPriceCents: number;
   quantity: number;
+  /** The amount is a sample, not the vendor's published price. Missing on older orders: see `sample-prices.ts`. */
+  samplePrice?: boolean;
 }
 
 /** "card": the test-card form, which accepts only publicly known test numbers. All three are simulated. */

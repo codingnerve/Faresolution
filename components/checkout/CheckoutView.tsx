@@ -8,6 +8,7 @@ import { flushSync } from "react-dom";
 import { CartSummary } from "@/components/cart/CartSummary";
 import { CheckoutForm } from "@/components/checkout/CheckoutForm";
 import { FormAlert, fixFieldsTitle } from "@/components/forms/fields";
+import { SamplePriceTag } from "@/components/orders/status";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useCart, type CartLine } from "@/lib/cart/useCart";
@@ -39,9 +40,10 @@ function OrderLines({ lines }: { lines: CartLine[] }) {
           <li key={line.slug} className="flex items-start justify-between gap-4 py-3 text-sm last:pb-0">
             <span className="min-w-0">
               <span className="block font-medium break-words text-navy">{line.name}</span>
-              <span className="type-meta tabular-nums">
-                {line.quantity} &times; {formatCents(line.unitPriceCents)} (demo price)
+              <span className="type-meta block tabular-nums">
+                {line.quantity} &times; {formatCents(line.unitPriceCents)}
               </span>
+              {line.samplePrice && <SamplePriceTag className="mt-1" />}
             </span>
             <span className="text-ink tabular-nums">{formatCents(line.lineTotalCents)}</span>
           </li>
@@ -115,9 +117,9 @@ export function CheckoutView() {
   if (nextPath) {
     return (
       <p role="status" className="type-body text-ink">
-        Demo order created.{" "}
+        Test order created.{" "}
         <Link href={nextPath} className="rounded-xs text-blue-ink underline underline-offset-2 hover:text-navy">
-          Continue to the demo payment step
+          Continue to the test payment step
         </Link>
         .
       </p>

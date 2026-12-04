@@ -58,7 +58,7 @@ export function CartView() {
             <EmptyState
               icon={ShoppingCart}
               title="Your cart is empty"
-              description="Use the Add to cart button on any product page to try the demo checkout."
+              description="Use the Add to cart button on any product page."
               action={<Button href="/software">Browse software</Button>}
             />
           ) : (

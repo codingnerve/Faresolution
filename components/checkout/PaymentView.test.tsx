@@ -57,14 +57,14 @@ describe("the limit message", () => {
 describe("nextPaymentStep", () => {
   it("offers another try after a failure with attempts left", () => {
     expect(nextPaymentStep({ ok: true, order: order(MAX_PAYMENT_ATTEMPTS - 1) })).toEqual({
-      error: "Payment failed (demo). Nothing was charged, and you can try again.",
+      error: "Test payment failed. Nothing was charged, and you can try again.",
       exhausted: false,
     });
   });
 
   it("does not offer another try after the last allowed failure", () => {
     expect(nextPaymentStep({ ok: true, order: order(MAX_PAYMENT_ATTEMPTS) })).toEqual({
-      error: `Payment failed (demo). Nothing was charged. ${PAYMENT_LIMIT_MESSAGE}`,
+      error: `Test payment failed. Nothing was charged. ${PAYMENT_LIMIT_MESSAGE}`,
       exhausted: true,
     });
   });
@@ -105,7 +105,7 @@ describe("pay page for an order with no attempts left", () => {
     expect(panel).not.toContain("Simulate");
     expect(panel).toMatch(/<a[^>]*href="\/cart"[^>]*>Start a new order<\/a>/);
     expect(panel).toContain("FR-ABC123-XY12");
-    expect(panel).toContain("This is a DEMO payment screen.");
+    expect(panel).toContain("This is a test payment.");
   });
 
   it("says why as soon as the page opens", () => {

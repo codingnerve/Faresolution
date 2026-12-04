@@ -94,9 +94,10 @@ type CheckoutFormProps = {
 };
 
 /**
- * Contact details, billing address and the demo payment method. It never asks
- * for card, bank or password details: payment is simulated on a later step,
- * where a card order takes only the listed test card numbers.
+ * Contact details, billing address and the payment method. It never asks for
+ * card, bank or password details: payment is simulated on a later step, where a
+ * card order takes only the listed test card numbers. The page around it carries
+ * the test notice.
  */
 export function CheckoutForm({ onSubmit, pending }: CheckoutFormProps) {
   const id = useId();
@@ -168,7 +169,7 @@ export function CheckoutForm({ onSubmit, pending }: CheckoutFormProps) {
   return (
     <form
       noValidate
-      aria-label="Demo checkout details"
+      aria-label="Checkout details"
       onSubmit={handleSubmit(submit, onInvalid)}
       className="relative space-y-8"
     >
@@ -194,8 +195,7 @@ export function CheckoutForm({ onSubmit, pending }: CheckoutFormProps) {
       <fieldset className="min-w-0" aria-describedby={`${id}-payment-help`}>
         <legend className="type-h3 mb-1 text-navy">Payment method</legend>
         <p id={`${id}-payment-help`} className="type-meta mb-3">
-          All three are simulated: no payment provider is contacted and nothing is charged. Card payments take test
-          card numbers only.
+          No payment provider is contacted. Card payments take test card numbers only.
         </p>
         <div className="grid grid-cols-1 gap-3">
           {PAYMENT_OPTIONS.map((option) => (
@@ -212,9 +212,6 @@ export function CheckoutForm({ onSubmit, pending }: CheckoutFormProps) {
                 className="size-4 shrink-0 accent-navy focus-visible:outline-none"
               />
               <span className="flex min-w-0 flex-1 items-center gap-2">{option.mark}</span>
-              <span className="type-meta">
-                Simulated
-              </span>
             </label>
           ))}
         </div>
@@ -223,12 +220,8 @@ export function CheckoutForm({ onSubmit, pending }: CheckoutFormProps) {
       <HoneypotInput id={fieldId("x")} registration={register(HONEYPOT_FIELD)} />
 
       <div className="border-t border-line pt-6">
-        <p className="type-body max-w-2xl text-subtle">
-          Demo only: no real payment is taken. The details above are saved in this demo&rsquo;s order store on our
-          server, so made-up details are fine.
-        </p>
-        <Button type="submit" size="lg" disabled={pending || isSubmitting} className="mt-5 w-full sm:w-auto">
-          {pending ? "Placing demo order…" : "Continue to demo payment"}
+        <Button type="submit" size="lg" disabled={pending || isSubmitting} className="w-full sm:w-auto">
+          {pending ? "Placing test order…" : "Continue to test payment"}
         </Button>
       </div>
     </form>

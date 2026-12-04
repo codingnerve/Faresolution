@@ -11,7 +11,7 @@ import { payOrderAction, type PayOrderResult } from "@/lib/orders/actions";
 import { hasUsedAllPaymentAttempts, isClosedToPayment, PAYMENT_LIMIT_MESSAGE } from "@/lib/orders/limits";
 import type { Order, PaymentOutcome } from "@/lib/orders/types";
 
-const FAILED = "Payment failed (demo). Nothing was charged";
+const FAILED = "Test payment failed. Nothing was charged";
 const DECLINED = "The test card was declined. Nothing was charged";
 const UNREACHABLE = "We couldn't reach the demo checkout. Check your connection and try again.";
 
@@ -103,7 +103,7 @@ export function PaymentView({ order }: { order: Order }) {
   if (nextPath) {
     return (
       <p role="status" className="type-body text-ink">
-        Demo payment recorded.{" "}
+        Test payment recorded.{" "}
         <Link href={nextPath} className="rounded-xs text-blue-ink underline underline-offset-2 hover:text-navy">
           Continue to your order confirmation
         </Link>
@@ -133,7 +133,7 @@ export function PaymentView({ order }: { order: Order }) {
           <>
             <PaymentPanel order={order} onSimulate={simulate} pending={pending} exhausted={exhausted} />
             <p role="status" className="type-meta mt-3">
-              {pending ? "Processing demo payment…" : null}
+              {pending ? "Processing test payment…" : null}
             </p>
           </>
         )}

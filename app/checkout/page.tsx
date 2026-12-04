@@ -6,24 +6,23 @@ import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { Container } from "@/components/ui/Container";
 import { buildMetadata } from "@/lib/seo";
 
-const title = "Demo checkout";
+const title = "Checkout";
 const description =
   "Try Faresolution's demo checkout with the products in your cart. It is a test: pricing is simulated and no real payment is taken.";
 
 // Personal to each browser: noindex and out of the sitemap (crawlable, so the noindex is seen).
 export const metadata: Metadata = buildMetadata({ title, description, path: "/checkout", noindex: true });
 
-/** The page frame and the demo notice are static; the order form is client state (`CheckoutView`). */
+/** The page frame and the test notice are static; the order form is client state (`CheckoutView`). */
 export default function CheckoutPage() {
   return (
     <>
       <header className="border-b border-line bg-surface-alt">
         <Container className="py-8 sm:py-12">
-          <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Demo cart", href: "/cart" }, { label: title }]} />
-          <p className="type-label mt-6">Test mode</p>
-          <h1 className="type-h1 mt-2 max-w-3xl text-navy">{title}</h1>
+          <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Cart", href: "/cart" }, { label: title }]} />
+          <h1 className="type-h1 mt-6 max-w-3xl text-navy">{title}</h1>
           <p className="type-body mt-3 max-w-2xl text-subtle">
-            Enter contact and billing details, then choose a payment method to simulate.
+            Enter contact and billing details, then choose a payment method.
           </p>
           <aside
             aria-label="About this checkout"

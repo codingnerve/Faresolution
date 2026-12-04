@@ -19,8 +19,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 const BANNER = "Test transaction — demo payment, not a real charge";
-const DELIVERY = "will be &quot;delivered&quot; within 24 hours";
-const NOTHING_SENT = "This is a demonstration environment: no software is actually sent automatically.";
+const DELIVERY = "will be shown as &quot;delivered&quot; within 24 hours";
+const NOTHING_SENT = "No software is actually sent: this is a test environment.";
 
 const INPUT = {
   customer: {
@@ -107,16 +107,17 @@ describe("ConfirmationDocument", () => {
     expect(words).toContain("Demo transaction reference DEMO-PAYPAL-000000000002");
     expect(words).not.toContain("DEMO-PAYPAL-000000000001");
     expect(words).toContain("Demo payment successful");
-    expect(words).toContain("Payment method PayPal (demo)");
+    expect(words).toContain("Payment method PayPal Customer");
+    expect(words).toContain("Order record");
     for (const detail of ["Jamie Lee", "jamie@example.com", "1 Main St", "Suite 4", "Springfield, IL 62701", "United States"]) {
       expect(words).toContain(detail);
     }
-    expect(text(document({ paymentMethod: "razorpay" }))).toContain("Payment method Razorpay (demo)");
+    expect(text(document({ paymentMethod: "razorpay" }))).toContain("Payment method Razorpay Customer");
   });
 
   it("lists the items in a table with row and column headers, and line totals", () => {
     const html = document();
-    expect(html).toMatch(/<caption[^>]*>Items \(demo prices\)<\/caption>/);
+    expect(html).toMatch(/<caption[^>]*>Items<\/caption>/);
     expect(html.match(/scope="col"/g)).toHaveLength(4);
     expect(html.match(/scope="row"/g)).toHaveLength(2);
     expect(text(html)).toContain("HubSpot CRM 3 $20.00 $60.00");
@@ -125,15 +126,22 @@ describe("ConfirmationDocument", () => {
 
   it("breaks down the totals, with a discount row only when there is a discount", () => {
     const plain = text(document());
-    expect(plain).toContain("Subtotal $70.99 Demo tax $5.68 Demo total $76.67");
-    expect(plain).not.toContain("discount");
+    expect(plain).toContain("Subtotal $70.99 Tax (8%) $5.68 Total (not charged) $76.67");
+    expect(plain).not.toMatch(/discount/i);
     const discounted = text(
       document({ couponCode: "DEMO10", discountCents: 710, taxCents: 511, totalCents: 6900 }),
     );
-    expect(discounted).toContain("Subtotal $70.99 Demo discount (DEMO10) −$7.10 Demo tax $5.11 Demo total $69.00");
+    expect(discounted).toContain("Subtotal $70.99 Discount (DEMO10) −$7.10 Tax (8%) $5.11 Total (not charged) $69.00");
   });
 
-  it("promises a demo delivery after success, and says nothing is really sent", () => {
+  it("labels a sample price beside its item, and no other", () => {
+    expect(document()).not.toContain("Sample price");
+    const words = text(document({ items: [ORDER.items[0], { ...ORDER.items[1], samplePrice: true }] }));
+    expect(words).toContain("Asana Sample price 1 $10.99 $10.99");
+    expect(words.match(/Sample price/g)).toHaveLength(1);
+  });
+
+  it("describes a simulated delivery after success, and says nothing is really sent", () => {
     const html = document();
     expect(html).toContain(DELIVERY);
     expect(html).toContain(NOTHING_SENT);
@@ -141,7 +149,7 @@ describe("ConfirmationDocument", () => {
 
   it("no longer says delivery is to come once the order is delivered", () => {
     const words = text(document({ fulfillmentStatus: "delivered" }));
-    expect(words).toContain("Your (demo) order has been marked as &quot;delivered&quot;.");
+    expect(words).toContain("Your order has been marked as &quot;delivered&quot;.");
     expect(words).not.toContain("24 hours");
     expect(words).not.toContain("will be");
     expect(words).toContain(NOTHING_SENT);
@@ -190,7 +198,7 @@ describe("ConfirmationDocument", () => {
   });
 
   it("offers Print to the customer only", () => {
-    expect(document()).toMatch(/<button[^>]*>.*Print this demo record<\/button>/);
+    expect(document()).toMatch(/<button[^>]*>.*Print this record<\/button>/);
     const admin = document({}, "admin");
     expect(admin).not.toContain("<button");
     expect(admin).not.toContain("Print this");
@@ -264,14 +272,12 @@ describe("/order-confirmation/[orderId] page", () => {
     expect(brandedTitle(page.metadata.title as string).length).toBeLessThanOrEqual(MAX_TITLE_LENGTH);
   });
 
-  it("says it is a demo before the order has loaded", async () => {
+  it("says it is a test before the order has loaded", async () => {
     const { page } = await load();
     const Page = page.default;
     const html = renderToStaticMarkup(<Page params={new Promise(() => {})} searchParams={Promise.resolve({})} />);
-    expect(html).toMatch(/<h1[^>]*>Demo order summary<\/h1>/);
-    expect(html).toContain("Test mode");
-    expect(html).toContain("no real payment");
-    expect(html).toContain("Loading your demo order");
+    expect(html).toMatch(/<h1[^>]*>Test order summary<\/h1>/);
+    expect(html).toContain("Loading your test order");
     // The print styles in globals.css find the page by this marker.
     expect(html).toMatch(/^<div data-demo-record-page=""/);
   });
@@ -286,7 +292,7 @@ describe("/order-confirmation/[orderId] page", () => {
     expect(html).toContain("jamie@example.com");
     expect(html).toContain(DELIVERY);
     expect(html).toContain(NOTHING_SENT);
-    expect(html).toContain("Print this demo record");
+    expect(html).toContain("Print this record");
     expect(html).not.toContain(`/checkout/pay/${order.id}`);
   });
 
@@ -311,6 +317,17 @@ describe("/order-confirmation/[orderId] page", () => {
     expect(html).not.toContain("24 hours");
     expect(html).not.toContain(NOTHING_SENT);
     expect(html).not.toContain(`/checkout/pay/${order.id}`);
+  });
+
+  it("marks a sample price on an order saved before prices were marked", async () => {
+    const { store } = await load();
+    const order = await store.createOrder({
+      ...INPUT,
+      items: [{ productSlug: "outreach", productName: "Outreach", unitPriceCents: 4900, quantity: 1 }],
+    });
+    await store.recordPaymentAttempt(order.id, attempt("success", "DEMO-PAYPAL-00000000000b"), "demo_success", "processing");
+    const { html } = await request(order.id);
+    expect(text(html)).toContain("Outreach Sample price");
   });
 
   it("sends an order awaiting payment to its pay page", async () => {

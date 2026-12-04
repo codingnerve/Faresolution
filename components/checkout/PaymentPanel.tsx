@@ -42,7 +42,7 @@ type PaymentPanelProps = {
 };
 
 /**
- * The demo payment screen for a PayPal or Razorpay order: the amount and three
+ * The test payment screen for a PayPal or Razorpay order: the amount and three
  * simulation controls. It has no input fields at all, so there is nowhere to
  * type card, bank or password details. A card order uses `CardPaymentForm`.
  */
@@ -56,20 +56,17 @@ export function PaymentPanel({ order, onSimulate, pending, exhausted = false }: 
       aria-labelledby={headingId}
       className={cn("rounded-lg border border-t-4 border-line bg-surface p-5 shadow-card sm:p-6", provider.stripe)}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="flex items-center gap-2">{provider.mark}</p>
-        <p className="type-label">Test payment</p>
-      </div>
+      <p className="flex items-center gap-2">{provider.mark}</p>
 
       <h2 id={headingId} className="mt-6 text-sm font-medium text-subtle">
-        Amount due (demo)
+        Amount due
       </h2>
       <p className="mt-1 text-3xl font-semibold break-words text-navy tabular-nums">{formatCents(order.totalCents)}</p>
       <p className="type-meta mt-1 break-words">Order {order.orderReference}</p>
 
       <p className="mt-5 flex items-start gap-3 rounded-md border border-line-strong bg-surface-alt px-4 py-3 text-sm font-medium text-ink">
         <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-blue" strokeWidth={2} />
-        <span>This is a DEMO payment screen. No real payment is processed and no card or bank details are collected.</span>
+        <span>This is a test payment. No money is charged, and no card or bank details are asked for. Never enter a real card.</span>
       </p>
 
       {exhausted ? (

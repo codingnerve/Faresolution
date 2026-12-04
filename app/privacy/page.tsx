@@ -42,7 +42,7 @@ const GLANCE: LegalGlanceItem[] = [
   {
     icon: HardDrive,
     title: "Only the demo checkout sends your details",
-    body: "Saved products, your compare list, cart and form entries stay on your device. Details typed into the demo checkout are saved on our server.",
+    body: "Saved products, your compare list, cart and form entries stay on your device. Contact and billing details typed into the demo checkout are saved on our server. What you type into its test card form is not sent or saved.",
   },
   {
     icon: ShieldCheck,
@@ -116,14 +116,20 @@ const SECTIONS: LegalSection[] = [
         <LegalSubhead>Demo checkout: saved on our server</LegalSubhead>
         <LegalP>
           The demo checkout is a test of ordering. No real purchase or payment takes place, nothing is delivered, and it
-          never asks for card, bank or password details. From the moment you press &ldquo;Continue to demo
-          payment&rdquo;, the following is saved in a file on our server:
+          never asks for real card, bank or password details. If you choose to pay by card, the payment page has a card
+          form that accepts only the test card numbers listed on it. What you type in that form stays in your browser
+          and is never sent to us or stored; only the matched test card&rsquo;s result (succeeded, declined or pending)
+          is sent.
+        </LegalP>
+        <LegalP>
+          From the moment you press &ldquo;Continue to test payment&rdquo;, the following is saved in a file on our
+          server:
         </LegalP>
         <LegalList
           items={[
             { title: "What you type", body: "your full name, email address, phone number and billing address (street address, city, state or region, postal code and country)." },
-            { title: "Your order", body: "the products and quantities, any demo coupon applied, the simulated prices and totals, the payment method you chose to simulate (PayPal or Razorpay; neither is contacted), an order reference and when the order was created and last changed." },
-            { title: "Simulated results", body: "the outcome, made-up transaction reference and time of each simulated payment, and the order's demo delivery status." },
+            { title: "Your order", body: "the products and quantities, any demo coupon applied, the simulated prices and totals, the payment method you chose to simulate (test card, PayPal or Razorpay; no payment provider is contacted), an order reference and when the order was created and last changed." },
+            { title: "Simulated results", body: "the outcome (successful, failed or pending), made-up transaction reference and time of each simulated payment, and the order's demo delivery status." },
           ]}
         />
         <LegalP>
@@ -160,7 +166,7 @@ const SECTIONS: LegalSection[] = [
         <LegalList
           items={[
             { body: "Show your saved products, compare list, cart and draft entries when you come back (in your browser only)." },
-            { body: "Run the demo checkout: create your test order, show its record, and let the site's admin look up orders and mark paid ones as processing or delivered." },
+            { body: "Run the demo checkout: create your test order, show its record, and let the site's admin look up orders, confirm or fail pending test payments and mark paid ones as processing or delivered." },
             { body: "Deliver pages, keep the site secure and diagnose faults, using the server request details." },
             { body: "After launch: respond to enquiries, publish verified reviews, pass buyer requests to the vendor you choose and send newsletters you sign up for." },
             { body: "Comply with legal obligations and protect our rights and the rights of others." },
@@ -389,7 +395,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "What information does Faresolution collect?",
-    a: "Today, the newsletter, contact, review and vendor forms, your saved and compare lists and your cart are stored in your own browser. If you place a demo order, the name, email address, phone number and billing address you enter are saved on our server with the order, where the site's admin can see them. Our server also receives the standard request details every website receives, such as your IP address and browser type.",
+    a: "Today, the newsletter, contact, review and vendor forms, your saved and compare lists and your cart are stored in your own browser. If you place a demo order, the name, email address, phone number and billing address you enter are saved on our server with the order, where the site's admin can see them. The payment page's card form accepts only listed test cards, and what you type there is never sent to us or stored. Our server also receives the standard request details every website receives, such as your IP address and browser type.",
   },
   {
     q: "Does the site use cookies or analytics?",

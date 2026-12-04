@@ -53,6 +53,17 @@ describe("privacy policy", () => {
     expect(page).toContain("ask for your demo order details to be removed");
   });
 
+  it("says what happens to what is typed into the test card form", () => {
+    const page = privacy();
+    expect(page).toContain("a card form that accepts only the test card numbers listed on it");
+    expect(page).toContain("What you type in that form stays in your browser and is never sent to us or stored");
+    expect(page).toContain("test card, PayPal or Razorpay");
+    expect(page).toContain("What you type into its test card form is not sent or saved");
+    expect(page).not.toContain("never asks for card, bank or password details");
+    expect(page).toContain("Continue to test payment");
+    expect(page).not.toContain("Continue to demo payment");
+  });
+
   it("says how long demo orders are kept: a cap on their number, not a period", () => {
     const page = privacy();
     expect(page).toContain(`The demo store keeps at most ${MAX_STORED_ORDERS} orders`);
@@ -86,7 +97,11 @@ describe("other pages", () => {
   it("terms describe the demo checkout", () => {
     const page = text(renderToStaticMarkup(<TermsPage />));
     expect(page).toContain("The demo checkout");
-    expect(page).toContain("no money moves");
+    expect(page).toMatch(/no money moves/i);
+    expect(page).toContain("accepts only the test card numbers listed on it");
+    expect(page).toContain("What you type in it stays in your browser and is never sent or stored");
+    expect(page).toContain("sample price");
+    expect(page).not.toContain("we never ask for card or bank details");
     expect(page).not.toContain("There are no accounts and nothing can be bought on the site.");
     expect(page).not.toContain("The site’s forms keep what you enter only in your browser");
   });

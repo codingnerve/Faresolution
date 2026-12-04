@@ -33,6 +33,34 @@ describe("AddToCartButton", () => {
   });
 });
 
+describe("sample prices on product pages", () => {
+  const pages = async (slug: string) => {
+    const profile = await getProductProfile(slug);
+    if (!profile) throw new Error("fixture missing");
+    const { product, vendor, primaryCategory } = profile;
+    return [
+      renderToStaticMarkup(<ProductHeader product={product} vendor={vendor} primaryCategory={primaryCategory} />),
+      renderToStaticMarkup(<PriceGlance product={product} />),
+    ];
+  };
+
+  it.each([
+    ["outreach", "$49.00", "no published price"],
+    ["n8n", "$20.00", "a price published only in euros"],
+  ])("labels what the cart charges for %s (%s) as a sample: %s", async (slug, amount) => {
+    for (const html of await pages(slug)) {
+      expect(html).toContain(`Sample price in the test cart: ${amount} each, not a published price`);
+      const ids = html.match(/<button[^>]*aria-describedby="([^"]+)"[^>]*>(?:(?!<\/button>)[\s\S])*Add to cart/)?.[1];
+      expect(ids?.split(" ")).toHaveLength(2);
+      expect(html).toContain(DISCLOSURE);
+    }
+  });
+
+  it("says nothing of samples where the cart uses the published price", async () => {
+    for (const html of await pages("hubspot-crm")) expect(html).not.toContain("Sample price");
+  });
+});
+
 describe("QuantityStepper", () => {
   it("shows the value in a labelled number field bounded by the item limit", () => {
     const html = stepper(3);

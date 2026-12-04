@@ -61,11 +61,12 @@ const panel = (patch: Partial<Order> = {}, pending = false) =>
 const buttons = (html: string) => html.match(/<button[^>]*>/g) ?? [];
 
 describe("PaymentPanel", () => {
-  it.each(["paypal", "razorpay"] as const)("says visibly that %s is a demo, and collects nothing", (paymentMethod) => {
+  it.each(["paypal", "razorpay"] as const)("says visibly that %s is a test, and collects nothing", (paymentMethod) => {
     const html = panel({ paymentMethod });
     expect(html).toContain(
-      "This is a DEMO payment screen. No real payment is processed and no card or bank details are collected.",
+      "This is a test payment. No money is charged, and no card or bank details are asked for. Never enter a real card.",
     );
+    expect(html.indexOf("No money is charged")).toBeLessThan(html.indexOf("<button"));
     expect(html).not.toMatch(/<(input|textarea|select|form|iframe)\b/);
     expect(html).toContain("$21.60");
     expect(html).toContain("FR-ABC123-XY12");
@@ -126,6 +127,22 @@ describe("PaymentSummary", () => {
     for (const detail of ["Jamie", "jamie@example.com", "Main St"]) expect(html).not.toContain(detail);
   });
 
+  it("labels a sample price, and only that one", () => {
+    const html = renderToStaticMarkup(
+      <PaymentSummary
+        order={{
+          ...ORDER,
+          items: [
+            ORDER.items[0],
+            { productSlug: "outreach", productName: "Outreach", unitPriceCents: 4900, quantity: 1, samplePrice: true },
+          ],
+        }}
+      />,
+    );
+    expect(html.match(/>Sample price</g)).toHaveLength(1);
+    expect(html.indexOf(">Sample price<")).toBeGreaterThan(html.indexOf("Outreach"));
+  });
+
   it("has no discount row without a discount", () => {
     expect(renderToStaticMarkup(<PaymentSummary order={ORDER} />)).not.toContain("Discount");
   });
@@ -169,14 +186,22 @@ describe("/checkout/pay/[orderId] page", () => {
     expect(brandedTitle(page.metadata.title as string).length).toBeLessThanOrEqual(MAX_TITLE_LENGTH);
   });
 
-  it("says it is a demo before the order has loaded", async () => {
+  it("says it is a test before the order has loaded", async () => {
     const { page } = await load();
     const Page = page.default;
     const html = renderToStaticMarkup(<Page params={new Promise(() => {})} searchParams={Promise.resolve({})} />);
-    expect(html).toMatch(/<h1[^>]*>Demo payment<\/h1>/);
-    expect(html).toContain("Test mode");
-    expect(html).toContain("no real payment");
-    expect(html).toContain("Loading your demo order");
+    expect(html).toMatch(/<h1[^>]*>Test payment<\/h1>/);
+    expect(html).toContain("Loading your test order");
+  });
+
+  it("marks a sample price on an order saved before prices were marked", async () => {
+    const { store } = await load();
+    const order = await store.createOrder({
+      ...INPUT,
+      items: [{ productSlug: "outreach", productName: "Outreach", unitPriceCents: 4900, quantity: 1 }],
+    });
+    await request(order.id);
+    expect(view.orders[0]).toMatchObject({ items: [{ productSlug: "outreach", samplePrice: true }] });
   });
 
   it("shows the panel for an unpaid order, without sending the customer's details", async () => {

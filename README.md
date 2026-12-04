@@ -11,7 +11,7 @@ server's disk. It is not a payment processor or a database: no money moves and
 nothing is delivered. There are no visitor or vendor accounts and no review
 collection yet. Every product has no rating and no reviews, prices are shown
 only where the data states one, and the site says so wherever it matters
-("No reviews yet", "Not verified", "See vendor site", and a demonstration-data
+("No reviews yet", "Not verified", "Price on request", and a demonstration-data
 notice).
 
 ## Quick start
@@ -47,7 +47,7 @@ npm run build
 ```
 /cart                       The cart, kept in this browser
 /checkout                   Contact and billing details, payment method
-/checkout/pay/[orderId]     Simulate a successful, failed or pending payment
+/checkout/pay/[orderId]     Pay with a test card, or simulate a PayPal/Razorpay result
 /order-confirmation/[id]    Printable record, marked as a test transaction
 /admin/login                Admin sign-in
 /admin                      Order stats
@@ -56,9 +56,28 @@ npm run build
 
 Placing an order saves the name, email address, phone number and billing
 address on the server in `.data/orders.json` (gitignored). The checkout never
-asks for card, bank or password details, PayPal and Razorpay are not contacted,
+asks for real card, bank or password details, no payment provider is contacted,
 and prices are demo prices worked out by `lib/orders/pricing.ts`, not vendor
-quotes. The coupon code `DEMO10` takes 10% off. The store keeps at most 500
+quotes. Where a product has no published US dollar starting price, the amount is
+a sample, labelled "Sample price" by "Add to cart" and on the cart, checkout,
+payment and order pages. The coupon code `DEMO10` takes 10% off.
+
+A card order's payment page has a card form that accepts only these publicly
+known test numbers, with any expiry date from this month on, security code `123`
+and any cardholder name without numerals:
+
+| Number | Brand | Result |
+| ------ | ----- | ------ |
+| 4242 4242 4242 4242 | Visa | succeeds |
+| 5555 5555 5555 4444 | Mastercard | succeeds |
+| 4000 0000 0000 0002 | Visa | declined |
+| 5105 1051 0510 5100 | Mastercard | pending |
+
+What is typed there stays in the browser and is never sent or stored: the page
+sends only the order id and the matched card's outcome
+(`lib/payments/test-cards.ts`, `components/checkout/CardPaymentForm.tsx`).
+
+The store keeps at most 500
 orders (the oldest unpaid ones are dropped first, then the oldest others) and
 one order takes at most 10 simulated payments (the admin can still settle a
 pending one).
@@ -212,7 +231,9 @@ component, JSON-LD and sitemap tests:
   came from. The rating component shows stars only for a positive rating backed
   by at least one review, otherwise "No reviews yet".
 - Unknown facts render as "Not verified", never `null`, `NaN`, `undefined` or
-  `0.0`. Prices without data link to the vendor's site.
+  `0.0`. Plans without a published price read "Price on request" and link to the
+  vendor's site, and published prices cite their source. Product pages have no
+  "Visit website" buttons.
 - No testimonials, no invented review counts, no placeholder (lorem) text.
   Editorial shortlists are labelled as editors' picks, not rankings.
 - Review-process copy is in future or planned tense: collection is not open
@@ -226,7 +247,8 @@ component, JSON-LD and sitemap tests:
   monograms from the product name and brand colour), no buttons for features
   that do not exist. Visitor and vendor sign-in, accounts and dashboards are not
   built and not linked; the demo admin is not linked from the public site.
-- The cart, checkout, payment and order pages say they are a test, and the
+- The cart, checkout, payment and order pages each carry a visible test notice
+  (the order record's banner prints with it), sample prices are labelled, and the
   privacy, terms and about pages say what the checkout saves on the server
   (`components/company/demo-checkout-copy.test.tsx`).
 

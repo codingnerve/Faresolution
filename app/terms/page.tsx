@@ -165,8 +165,9 @@ const SECTIONS: LegalSection[] = [
         <LegalList
           items={[
             { title: "No real purchase", body: "a demo order buys nothing from us or from a vendor, and nothing is delivered." },
-            { title: "No payment", body: "payment is only simulated. PayPal and Razorpay are not contacted, no money moves and we never ask for card or bank details." },
-            { title: "Demo prices", body: "the prices, coupon, tax and totals are worked out for the test. They are not vendor quotes." },
+            { title: "No payment", body: "payment is only simulated. No money moves, PayPal and Razorpay are not contacted, and we never ask for real card or bank details." },
+            { title: "Test cards only", body: "the payment page's card form accepts only the test card numbers listed on it. What you type in it stays in your browser and is never sent or stored. Never enter a real card." },
+            { title: "Demo prices", body: "the prices, coupon, tax and totals are worked out for the test. They are not vendor quotes. Where a product has no published US dollar price, the test uses a sample price and labels it as one." },
             { title: "Not a receipt", body: "the order record is not an invoice or a tax receipt." },
             { title: "Your details", body: "the name, email address, phone number and billing address you enter are saved on our server, where the site's admin can see them. Made-up details are fine; please don't enter anyone else's." },
           ]}
@@ -198,9 +199,10 @@ const SECTIONS: LegalSection[] = [
     body: (
       <LegalP>
         The newsletter, contact, review, listing claim and vendor interest forms keep what you enter only in your
-        browser; nothing is sent to us or to a vendor, and nothing is published. The demo checkout is the exception: what
-        you enter there is saved on our server. Please don&rsquo;t enter confidential information or other
-        people&rsquo;s personal information in any of them.
+        browser; nothing is sent to us or to a vendor, and nothing is published. The demo checkout is the exception: the
+        contact and billing details you enter there are saved on our server (what you type into its test card form is
+        not). Please don&rsquo;t enter confidential information or other people&rsquo;s personal information in any of
+        them.
       </LegalP>
     ),
   },

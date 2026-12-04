@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Container";
 import { requireAdmin } from "@/lib/admin/require-admin";
 import { formatTimestamp } from "@/lib/orders/format";
+import { withSamplePriceMarks } from "@/lib/orders/sample-prices";
 import { orderStore } from "@/lib/orders/store";
 import type { Order, PaymentOutcome } from "@/lib/orders/types";
 
@@ -93,7 +94,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
           <PaymentResolutionControl orderId={order.id} paymentStatus={order.paymentStatus} />
           <FulfillmentControl orderId={order.id} current={order.fulfillmentStatus} paymentStatus={order.paymentStatus} />
         </div>
-        <ConfirmationDocument order={order} variant="admin" />
+        <ConfirmationDocument order={await withSamplePriceMarks(order)} variant="admin" />
         <div data-admin-only="" className="print:hidden">
           <SupportDetails order={order} />
         </div>

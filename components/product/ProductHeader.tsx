@@ -66,7 +66,8 @@ export function ProductHeader({ product, vendor, primaryCategory }: ProductHeade
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2.5 lg:justify-end">
+      {/* Capped so the actions wrap instead of squeezing the title column. */}
+      <div className="flex flex-wrap gap-2.5 lg:max-w-md lg:justify-end">
         <AddToCartButton slug={product.slug} name={product.name} />
         <Button href={`/contact?product=${encodeURIComponent(product.slug)}`} variant="secondary">
           <CalendarCheck aria-hidden="true" strokeWidth={1.75} />

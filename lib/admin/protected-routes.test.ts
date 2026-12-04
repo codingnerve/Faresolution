@@ -10,7 +10,10 @@
  * - a route handler starts the same way, or with
  *   `if (!(await isAdminAuthenticated())) return ...;`
  * - the order store is only touched inside a function that starts like that,
- *   and never from a layout, loading state or admin component
+ *   and never from a layout, loading state or admin component; that covers a
+ *   static import, `import()` and `require`, and it is never re-exported
+ * - an inline `"use server"` function is an endpoint of its own, so it starts
+ *   like a route handler, wherever it is declared
  * - nothing about admin or orders is cached or prerendered per parameter
  *
  * It cannot follow data read through some other module: keep admin reads in the
@@ -35,7 +38,7 @@ function parse(source: string): ts.SourceFile {
 }
 
 const specifierOf = (node: ts.ImportDeclaration) => (node.moduleSpecifier as ts.StringLiteral).text;
-const isStoreModule = (specifier: string) => /(^|\/)(orders\/store|\.\/store)$/.test(specifier);
+const isStoreModule = (specifier: string) => /(^|\/)(orders\/store|\.\/store)(\.[jt]s)?$/.test(specifier);
 
 /** Local names of the value imports that `wanted` picks out. */
 function imported(file: ts.SourceFile, wanted: (specifier: string, name: string) => boolean): Set<string> {
@@ -76,6 +79,44 @@ function isAwaitedCall(node: ts.Expression, names: Set<string>): boolean {
   return ts.isCallExpression(call) && ts.isIdentifier(call.expression) && names.has(call.expression.text);
 }
 
+function blockBody(node: ts.Node): ts.Block | null {
+  const body = ts.isFunctionLike(node) ? (node as ts.FunctionLikeDeclaration).body : undefined;
+  return body && ts.isBlock(body) ? body : null;
+}
+
+/** The string statements a body opens with, such as `"use server";`. */
+function directives(body: ts.Block): string[] {
+  const found: string[] = [];
+  for (const statement of body.statements) {
+    if (!ts.isExpressionStatement(statement) || !ts.isStringLiteral(statement.expression)) break;
+    found.push(statement.expression.text);
+  }
+  return found;
+}
+
+function isInlineAction(node: ts.Node): boolean {
+  const body = blockBody(node);
+  return body !== null && directives(body).includes("use server");
+}
+
+/** `import(x)` or `require(x)`. */
+function isLoadCall(node: ts.Node): node is ts.CallExpression {
+  if (!ts.isCallExpression(node)) return false;
+  const { expression } = node;
+  return expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(expression) && expression.text === "require");
+}
+
+/** Whether `export ... from` hands out the order store, or something under its names. */
+function reExportsStore(node: ts.ExportDeclaration): boolean {
+  if (node.isTypeOnly || !node.moduleSpecifier) return false;
+  const fromStore = isStoreModule((node.moduleSpecifier as ts.StringLiteral).text);
+  const clause = node.exportClause;
+  if (!clause || !ts.isNamedExports(clause)) return fromStore;
+  return clause.elements.some(
+    (element) => !element.isTypeOnly && (fromStore || STORE_NAMES.includes((element.propertyName ?? element.name).text)),
+  );
+}
+
 function leaves(statement: ts.Statement): boolean {
   if (ts.isReturnStatement(statement) || ts.isThrowStatement(statement)) return true;
   if (!ts.isBlock(statement)) return false;
@@ -92,13 +133,14 @@ function problemsIn(source: string, kind: Kind): string[] {
 
   /** Whether the function checks for an admin before doing anything else. */
   function startsGated(node: ts.Node): boolean {
-    if (!ts.isFunctionLike(node) || !has(node, ts.SyntaxKind.AsyncKeyword)) return false;
-    const body = (node as ts.FunctionLikeDeclaration).body;
-    if (!body || !ts.isBlock(body)) return false;
-    const first = body.statements[0];
+    const body = blockBody(node);
+    if (!body || !has(node, ts.SyntaxKind.AsyncKeyword)) return false;
+    const first = body.statements[directives(body).length];
     if (!first) return false;
     if (ts.isExpressionStatement(first)) return isAwaitedCall(first.expression, gate);
-    if (kind !== "route" || !ts.isIfStatement(first) || first.elseStatement) return false;
+    // Route handlers and actions may refuse instead of redirecting.
+    const mayRefuse = kind === "route" || isInlineAction(node);
+    if (!mayRefuse || !ts.isIfStatement(first) || first.elseStatement) return false;
     const condition = unwrap(first.expression);
     return (
       ts.isPrefixUnaryExpression(condition) &&
@@ -112,6 +154,7 @@ function problemsIn(source: string, kind: Kind): string[] {
   const required = kind === "route" ? [...HTTP_METHODS, ...METADATA_FUNCTIONS] : METADATA_FUNCTIONS;
 
   for (const node of file.statements) {
+    if (ts.isExportDeclaration(node) && reExportsStore(node)) problems.push("the order store is re-exported");
     if (ts.isExportDeclaration(node) && !node.isTypeOnly) {
       const clause = node.exportClause;
       if (!clause || !ts.isNamedExports(clause)) problems.push("`export *` hides what is exported");
@@ -151,22 +194,42 @@ function problemsIn(source: string, kind: Kind): string[] {
   }
   if (kind === "other" && data.size > 0) problems.push("only a gated page or route handler may use the order store");
 
+  /** `import()`, `require`: the store is for checked bodies of pages and handlers only. */
+  function checkLoad(specifier: ts.Node | undefined, gated: boolean) {
+    if (!specifier || !ts.isStringLiteralLike(specifier)) {
+      if (!gated) problems.push("a computed import() or require hides what is loaded");
+    } else if (isStoreModule(specifier.text) && (!gated || kind === "other")) {
+      problems.push("the order store is loaded without a check");
+    }
+  }
+
   function walk(node: ts.Node, gated: boolean) {
     if (ts.isImportDeclaration(node)) return;
+    if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+      if (!node.isTypeOnly) checkLoad(node.moduleReference.expression, gated);
+      return;
+    }
+    if (isLoadCall(node)) checkLoad(node.arguments[0], gated);
     if (ts.isExpressionStatement(node) && ts.isStringLiteral(node.expression)) {
       if (node.expression.text.startsWith("use cache")) problems.push(`"${node.expression.text}" caches admin data`);
     }
     if (ts.isIdentifier(node) && data.has(node.text) && !gated && kind !== "other") {
       problems.push(`${node.text} is used outside a function that checks for an admin first`);
     }
+    if (isInlineAction(node)) {
+      if (!startsGated(node)) problems.push("an inline server action must check for an admin first");
+      // Anyone can call it, however well the code around it is protected.
+      gated = false;
+    }
     if (ts.isFunctionLike(node) && startsGated(node)) {
-      const { body } = node as ts.FunctionLikeDeclaration;
+      const body = blockBody(node)!;
+      const check = directives(body).length;
       // Everything up to the body (parameter defaults) runs before the check,
       // and so does the refusal branch of a route handler's check.
       ts.forEachChild(node, (child) => {
         if (child !== body) return walk(child, gated);
-        (body as ts.Block).statements.forEach((statement, index) => {
-          walk(statement, gated || index > 0);
+        body.statements.forEach((statement, index) => {
+          walk(statement, gated || index > check);
         });
       });
       return;
@@ -194,6 +257,8 @@ describe("every protected admin entry point checks for itself", () => {
 
   it("finds the pages it is meant to scan", () => {
     expect(files).toContain("app/admin/(protected)/page.tsx");
+    expect(files).toContain("app/admin/(protected)/orders/page.tsx");
+    expect(files).toContain("app/admin/(protected)/orders/[orderId]/page.tsx");
   });
 
   it.each(files)("%s", (file) => {
@@ -290,6 +355,77 @@ describe("the scan itself", () => {
     ["an arrow handler", "export const GET = async () => new Response();"],
   ])("rejects a route handler with %s", (_, body) => {
     expect(route(body)).not.toEqual([]);
+  });
+
+  const withGate = (body: string) => problemsIn(GATE + SESSION + body, "page");
+  const gatedPage = (body: string) => `export default async function Page() { await requireAdmin(); ${body} }`;
+
+  it("accepts an inline server action that checks for itself", () => {
+    expect(
+      page(gatedPage('async function save() { "use server"; await requireAdmin(); await orderStore.listOrders(); } return save;')),
+    ).toEqual([]);
+    expect(
+      page(
+        gatedPage(
+          'const save = async () => { "use server"; if (!(await isAdminAuthenticated())) return; await orderStore.listOrders(); }; return save;',
+        ).replace(/^/, SESSION),
+      ),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["no check", 'async function save() { "use server"; await orderStore.listOrders(); } return save;'],
+    ["no check and no store", 'const ping = async () => { "use server"; return 1; }; return ping;'],
+    ["a late check", 'async function save() { "use server"; const all = await orderStore.listOrders(); await requireAdmin(); return all; } return save;'],
+    ["an ignored check", 'async function save() { "use server"; await isAdminAuthenticated(); return 1; } return save;'],
+    ["a read in a parameter default", 'async function save(all = orderStore.listOrders()) { "use server"; await requireAdmin(); return all; } return save;'],
+    ["no check, nested in a checked one", 'async function outer() { "use server"; await requireAdmin(); return async () => { "use server"; return orderStore.listOrders(); }; } return outer;'],
+  ])("rejects a gated page with an inline server action with %s", (_, body) => {
+    expect(page(SESSION + gatedPage(body))).not.toEqual([]);
+  });
+
+  it("accepts the store loaded dynamically inside a checked body, and a type re-export", () => {
+    expect(withGate(gatedPage('const { orderStore: db } = await import("@/lib/orders/store"); return db.listOrders();'))).toEqual([]);
+    expect(problemsIn('export type { OrderStats } from "@/lib/orders/store";', "other")).toEqual([]);
+    expect(problemsIn('export { type OrderStats } from "@/lib/orders/store";', "other")).toEqual([]);
+    expect(problemsIn('const icons = import("lucide-react"); type Store = typeof import("@/lib/orders/store");', "other")).toEqual([]);
+  });
+
+  const GOOD = "export default async function Page() { await requireAdmin(); return null; }";
+
+  it.each([
+    ["a dynamic import at module level", `const store = import("@/lib/orders/store");
+${GOOD}`],
+    ["a dynamic import in an ungated helper", `async function load() { return import("../../lib/orders/store"); }
+${GOOD}`],
+    ["a dynamic import before the check", 'export default async function Page() { const m = await import("@/lib/orders/store"); await requireAdmin(); return m; }'],
+    ["a require", `const db = require("@/lib/orders/store");
+${GOOD}`],
+    ["an import-equals require", `import db = require("@/lib/orders/store");
+${GOOD}`],
+    ["a computed dynamic import", `async function load(name: string) { return import(name); }
+${GOOD}`],
+    ["a dynamic import in an inline action without a check", gatedPage('return async () => { "use server"; return import("@/lib/orders/store"); };')],
+  ])("rejects a page with %s", (_, body) => {
+    expect(withGate(body)).not.toEqual([]);
+  });
+
+  it.each([
+    'export { orderStore } from "@/lib/orders/store";',
+    'export { orderStore as db } from "../../lib/orders/store";',
+    'export { createOrderStore } from "@/lib/orders/actions";',
+    'export * from "@/lib/orders/store";',
+    'export * as db from "@/lib/orders/store";',
+    'const db = import("@/lib/orders/store");',
+    'async function load() { await requireAdmin(); return import("@/lib/orders/store"); }',
+    'const db = require("@/lib/orders/store");',
+    'export async function save() { return 1; } async function ping() { "use server"; return 1; }',
+  ])("rejects %s outside a page", (body) => {
+    expect(problemsIn(GATE + body, "other")).not.toEqual([]);
+    if (body.startsWith("export {") || body.startsWith("export *")) {
+      expect(problemsIn(`${GATE}${body}
+${GOOD}`, "page")).not.toEqual([]);
+    }
   });
 
   it("rejects the store anywhere else", () => {

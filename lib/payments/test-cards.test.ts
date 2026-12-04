@@ -1,14 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
   acceptCardDigits,
+  acceptCardName,
+  acceptCvv,
   cardOutcome,
   CARD_FIELD_ORDER,
   detectBrand,
+  editCardDigits,
+  editCvv,
   expiryProblem,
   formatCardNumber,
   formatExpiry,
+  isDeletion,
   longestTestPrefix,
   matchTestCard,
+  nextRefusal,
+  NO_DIGITS_IN_NAME,
+  NOT_A_TEST_CARD,
+  NOT_THE_TEST_CVV,
   suggestedExpiry,
   TEST_CARDS,
   TEST_CVV,
@@ -194,5 +203,79 @@ describe("cardOutcome", () => {
     expect(result.ok).toBe(false);
     expect(result).not.toHaveProperty("outcome");
     if (!result.ok) expect(Object.keys(result.errors)).toEqual(["cvv"]);
+  });
+});
+
+describe("isDeletion", () => {
+  it("is true only for a native input type that starts with delete", () => {
+    for (const type of ["deleteContentBackward", "deleteContentForward", "deleteByCut", "deleteWordBackward"]) {
+      expect(isDeletion(type), type).toBe(true);
+    }
+    for (const type of ["insertText", "insertReplacementText", "insertFromPaste", "insertCompositionText", "historyUndo", "", undefined]) {
+      expect(isDeletion(type), String(type)).toBe(false);
+    }
+  });
+});
+
+describe("editCardDigits", () => {
+  it("keeps what comes before a deletion inside the number", () => {
+    expect(editCardDigits("4242 442", "deleteContentBackward")).toEqual({ ok: true, digits: "42424" });
+    expect(editCardDigits("", "deleteByCut")).toEqual({ ok: true, digits: "" });
+  });
+
+  it("refuses a shorter value that did not come from a deletion, rather than truncating it", () => {
+    for (const type of ["insertReplacementText", "insertCompositionText", "insertText", undefined]) {
+      expect(editCardDigits("4111", type), String(type)).toEqual({ ok: false, reason: "not-test-card" });
+    }
+  });
+});
+
+describe("acceptCvv", () => {
+  it("accepts only the empty field and prefixes of the test security code", () => {
+    for (const value of ["", "1", "12", "123"]) expect(acceptCvv(value)).toEqual({ ok: true, cvv: value });
+    expect(acceptCvv(" 123 ")).toEqual({ ok: true, cvv: "123" });
+    for (const value of ["2", "13", "999", "1234", "12a", "4111111111111111", "１２３"]) {
+      expect(acceptCvv(value), value).toEqual({ ok: false });
+    }
+  });
+
+  it("keeps what comes before a deletion, and refuses anything else that does not fit", () => {
+    expect(editCvv("13", "deleteContentBackward")).toEqual({ ok: true, cvv: "1" });
+    expect(editCvv("23", "deleteContentForward")).toEqual({ ok: true, cvv: "" });
+    expect(editCvv("9", "insertReplacementText")).toEqual({ ok: false });
+    expect(editCvv("1", undefined)).toEqual({ ok: true, cvv: "1" });
+    expect(editCvv("9", undefined)).toEqual({ ok: false });
+  });
+});
+
+describe("acceptCardName", () => {
+  it("accepts names without numbers", () => {
+    for (const value of ["", "Alex Tester", "Zoë O'Neill-Smith Jr.", "李雷"]) {
+      expect(acceptCardName(value), value).toEqual({ ok: true, name: value });
+    }
+  });
+
+  it("refuses any numeral, so no card number can be written there", () => {
+    for (const value of ["4111 1111 1111 1111", "Alex 4", "４１１１", "٤١١١", "Alex ④", "card4111111111111111"]) {
+      expect(acceptCardName(value), value).toEqual({ ok: false });
+    }
+  });
+
+  it("is enforced again when the fields are validated", () => {
+    expect(validateCardFields({ ...VALID, name: "Alex 2" }, NOW).name).toMatch(/without numbers/i);
+  });
+});
+
+describe("refusals", () => {
+  it("all warn against entering anything real", () => {
+    for (const message of [NOT_A_TEST_CARD, NO_DIGITS_IN_NAME, NOT_THE_TEST_CVV]) {
+      expect(message).toMatch(/never enter a real card/i);
+    }
+  });
+
+  it("are counted, so a repeated one is a new announcement", () => {
+    const first = nextRefusal(undefined, "No.");
+    expect(first).toEqual({ message: "No.", count: 1 });
+    expect(nextRefusal(first, "No.")).toEqual({ message: "No.", count: 2 });
   });
 });

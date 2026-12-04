@@ -40,6 +40,28 @@ const MAX_EXPIRY_YEARS = 20;
 export const NOT_A_TEST_CARD =
   "Only the test card numbers listed on this page can be entered. Never enter a real card number here.";
 export const DIGITS_ONLY = "Card numbers are digits only. Use one of the test cards listed on this page.";
+/** Shown when a numeral is refused in the cardholder name, which is pictured on the card preview. */
+export const NO_DIGITS_IN_NAME = "The cardholder name takes no numbers. Never enter a real card number here.";
+/** Shown when anything but the test security code is refused. */
+export const NOT_THE_TEST_CVV = `Only ${TEST_CVV}, the security code of every test card, can be entered. Never enter a real card's details here.`;
+
+/** A refused edit. `count` goes up each time, so that the same message can be announced again. */
+export interface Refusal {
+  message: string;
+  count: number;
+}
+
+export function nextRefusal(previous: Refusal | undefined, message: string): Refusal {
+  return { message, count: (previous?.count ?? 0) + 1 };
+}
+
+/**
+ * Whether the browser says an edit removed text. Only its own `inputType` counts:
+ * a value that merely got shorter may be autofill or an IME replacing it.
+ */
+export function isDeletion(inputType: string | undefined): boolean {
+  return inputType?.startsWith("delete") ?? false;
+}
 
 export type CardDigitsResult = { ok: true; digits: string } | { ok: false; reason: "not-digits" | "not-test-card" };
 
@@ -70,6 +92,36 @@ export function longestTestPrefix(digits: string): string {
   let length = 0;
   while (length < digits.length && isTestPrefix(digits.slice(0, length + 1))) length++;
   return digits.slice(0, length);
+}
+
+/** The number field after an edit of the given `inputType`: a deletion is trimmed to fit, anything else is judged. */
+export function editCardDigits(next: string, inputType: string | undefined): CardDigitsResult {
+  if (isDeletion(inputType)) return { ok: true, digits: longestTestPrefix(next.replace(/\D/g, "")) };
+  return acceptCardDigits(next);
+}
+
+export type CvvResult = { ok: true; cvv: string } | { ok: false };
+
+/** The security code field only ever holds a prefix of the test code; surrounding spaces are dropped. */
+export function acceptCvv(next: string): CvvResult {
+  const cvv = next.trim();
+  return TEST_CVV.startsWith(cvv) ? { ok: true, cvv } : { ok: false };
+}
+
+/** The security code field after an edit: what comes before a deletion is kept, anything else is judged. */
+export function editCvv(next: string, inputType: string | undefined): CvvResult {
+  if (!isDeletion(inputType)) return acceptCvv(next);
+  let length = 0;
+  while (length < next.length && TEST_CVV.startsWith(next.slice(0, length + 1))) length++;
+  return { ok: true, cvv: next.slice(0, length) };
+}
+
+/** A numeral in any script. */
+const NUMERAL = new RegExp("\\p{N}", "u");
+
+/** The cardholder name takes no numerals, so a card number cannot be written, or pictured, there. */
+export function acceptCardName(next: string): { ok: true; name: string } | { ok: false } {
+  return NUMERAL.test(next) ? { ok: false } : { ok: true, name: next };
 }
 
 /** "4242 4242 42" for "4242424242". */
@@ -144,6 +196,7 @@ function numberProblem(digits: string): string | null {
 }
 
 function nameProblem(name: string): string | null {
+  if (!acceptCardName(name).ok) return "Enter the cardholder name without numbers.";
   const length = name.trim().length;
   if (length >= MIN_NAME_LENGTH && length <= MAX_NAME_LENGTH) return null;
   return `Enter the cardholder name, ${MIN_NAME_LENGTH} to ${MAX_NAME_LENGTH} characters.`;

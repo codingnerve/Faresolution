@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CardPaymentForm } from "@/components/checkout/CardPaymentForm";
+import { CardPaymentForm, RefusalAlert } from "@/components/checkout/CardPaymentForm";
 import { CardPreview } from "@/components/checkout/CardPreview";
 
 const browser = vi.hoisted(() => ({ mounted: false }));
@@ -122,29 +122,71 @@ describe("CardPreview", () => {
   });
 });
 
+describe("RefusalAlert", () => {
+  it("is an alert region that is there before there is anything to say", () => {
+    expect(renderToStaticMarkup(<RefusalAlert id="w" refusal={undefined} />)).toBe('<div role="alert" id="w"></div>');
+    expect(renderToStaticMarkup(<RefusalAlert id="w" refusal={{ message: "No.", count: 1 }} />)).toContain("No.");
+  });
+
+  it("puts a new element in the region for a repeated refusal, so it is announced again", () => {
+    const message = (count: number) =>
+      (RefusalAlert({ id: "w", refusal: { message: "No.", count } }).props as { children: { key: string } }).children.key;
+    expect(message(1)).not.toBe(message(2));
+  });
+});
+
+/** What card code must not contain: each entry with a line it has to catch. */
+const FORBIDDEN: [RegExp, string][] = [
+  [/\bfetch\s*\(/, "fetch (url)"],
+  [/XMLHttpRequest/, "new XMLHttpRequest()"],
+  [/sendBeacon/, "navigator.sendBeacon(url, digits)"],
+  [/WebSocket/, "new WebSocket(url)"],
+  [/EventSource/, "new EventSource(url)"],
+  [/localStorage/, "localStorage.setItem('c', digits)"],
+  [/sessionStorage/, "sessionStorage.setItem('c', digits)"],
+  [/indexedDB/, "indexedDB.open('c')"],
+  [/document\.cookie/, "document.cookie = digits"],
+  [/postMessage/, "parent.postMessage(digits, '*')"],
+  [/\bconsole\./, "console.log(digits)"],
+  [/@\/lib\/orders\/actions/, 'from "@/lib/orders/actions"'],
+  [/useRouter|router\.|location\.|history\./, "location.href = url"],
+  [/navigator\s*\??\.\s*clipboard/, "navigator.clipboard.writeText(digits)"],
+  [/window\s*\??\.\s*open\b/, "window.open(url)"],
+  [/new\s+Image\b/, "new Image().src = url"],
+  [/\bimport\s*\(/, 'await import("./send")'],
+  [/["']use server["']/, "'use server';"],
+];
+
 describe("what the card form's code can do with card details", () => {
   const source = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
-  const files = ["components/checkout/CardPaymentForm.tsx", "components/checkout/CardPreview.tsx", "lib/payments/test-cards.ts"];
+  const files = [
+    "components/checkout/CardPaymentForm.tsx",
+    "components/checkout/CardPreview.tsx",
+    "components/checkout/CardBrandMarks.tsx",
+    "lib/payments/test-cards.ts",
+  ];
+
+  it.each(FORBIDDEN)("looks for %s", (pattern, offending) => {
+    expect(offending).toMatch(pattern);
+  });
+
+  it("looks for the clipboard, new windows, image requests, lazy imports and Server Functions", () => {
+    const caught = (line: string) => FORBIDDEN.some(([pattern]) => pattern.test(line));
+    for (const line of [
+      "navigator.clipboard.readText()",
+      "window.open('https://example.com/?c=' + digits)",
+      "const pixel = new Image();",
+      "const { send } = await import('@/lib/send');",
+      '"use server"',
+    ]) {
+      expect(caught(line), line).toBe(true);
+    }
+    expect(caught('import { cn } from "@/lib/utils";')).toBe(false);
+  });
 
   it.each(files)("%s sends, stores and logs nothing", (path) => {
     const code = source(path);
-    for (const forbidden of [
-      /\bfetch\s*\(/,
-      /XMLHttpRequest/,
-      /sendBeacon/,
-      /WebSocket/,
-      /EventSource/,
-      /localStorage/,
-      /sessionStorage/,
-      /indexedDB/,
-      /document\.cookie/,
-      /postMessage/,
-      /\bconsole\./,
-      /@\/lib\/orders\/actions/,
-      /useRouter|router\.|location\.|history\./,
-    ]) {
-      expect(code, `${path}: ${forbidden}`).not.toMatch(forbidden);
-    }
+    for (const [forbidden] of FORBIDDEN) expect(code, `${path}: ${forbidden}`).not.toMatch(forbidden);
   });
 
   it("passes on nothing but the outcome", () => {

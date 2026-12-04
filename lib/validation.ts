@@ -1,8 +1,10 @@
 /**
  * Zod schemas for every form on the site. Forms validate on the client with
  * these and store via `lib/submissions.ts`; a real API can reuse the same
- * schemas server side later. Task 11 adds the review, contact and claim
- * schemas; Task 14 adds contact topics and the vendor interest schema.
+ * schemas server side later. The demo checkout already does: `createOrderAction`
+ * (`lib/orders/actions.ts`) re-checks `checkoutSchema` before storing an order.
+ * Task 11 adds the review, contact and claim schemas; Task 14 adds contact
+ * topics and the vendor interest schema.
  */
 import { z } from "zod";
 import { PLAN_IDS, type PlanId } from "@/lib/data/content/plans";
@@ -243,3 +245,43 @@ export const vendorInterestSchema = z.object({
 
 export type VendorInterestInput = z.input<typeof vendorInterestSchema>;
 export type VendorInterestValues = z.output<typeof vendorInterestSchema>;
+
+// --- Demo checkout --------------------------------------------------------------------
+
+/** An optional second address line; blank means none. */
+const optionalAddressLine = z
+  .string()
+  .trim()
+  .max(120, { error: "The second address line must be at most 120 characters." })
+  .transform((value) => (value === "" ? undefined : value))
+  .optional();
+
+export const addressSchema = z.object(
+  {
+    line1: textField("your street address", 3, 120),
+    line2: optionalAddressLine,
+    city: textField("your city", 2, 80),
+    state: textField("your state or region", 2, 80),
+    postalCode: textField("your postal code", 2, 20),
+    country: textField("your country", 2, 60),
+  },
+  { error: "Enter your billing address." },
+);
+
+/**
+ * Who a demo order is for. No payment details: the demo never asks for card,
+ * bank or password fields, and unknown keys are stripped.
+ */
+export const checkoutSchema = z.object(
+  {
+    name: textField("your name", 2, 100),
+    email: emailField,
+    phone: textField("your phone number", 7, 30),
+    billingAddress: addressSchema,
+    [HONEYPOT_FIELD]: honeypotField,
+  },
+  { error: "Enter your details." },
+);
+
+export type CheckoutInput = z.input<typeof checkoutSchema>;
+export type CheckoutValues = z.output<typeof checkoutSchema>;

@@ -6,22 +6,20 @@ import { CartItemRow } from "@/components/cart/CartItemRow";
 import { CartSummary } from "@/components/cart/CartSummary";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { checkCouponCode } from "@/lib/cart/coupon";
 import { useCart } from "@/lib/cart/useCart";
+import { useCouponCode } from "@/lib/cart/useCouponCode";
 import { useMounted } from "@/lib/hooks/useMounted";
 
 /**
  * The visitor's cart, read from this browser's storage. Renders a neutral
  * placeholder on the server and during hydration (storage is never read
  * there), so a cart with items never first claims to be empty. The coupon code
- * only previews the totals here.
+ * only previews the totals here; once applied it carries to `/checkout`.
  */
 export function CartView() {
   const mounted = useMounted();
   const { lines, itemCount, totals, setQuantity, remove } = useCart();
-  const [couponInput, setCouponInput] = useState("");
-  const [appliedCode, setAppliedCode] = useState<string | null>(null);
-  const [couponError, setCouponError] = useState<string | null>(null);
+  const coupon = useCouponCode();
   const [announcement, setAnnouncement] = useState("");
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
@@ -77,18 +75,11 @@ export function CartView() {
 
       <div className="space-y-4">
         <CartSummary
-          totals={totals(appliedCode)}
-          couponCode={couponInput}
-          onCouponCodeChange={(value) => {
-            setCouponInput(value);
-            setCouponError(null);
-          }}
-          onApplyCoupon={() => {
-            const result = checkCouponCode(couponInput);
-            setAppliedCode(result.appliedCode);
-            setCouponError(result.error);
-          }}
-          couponError={couponError}
+          totals={totals(coupon.appliedCode)}
+          couponCode={coupon.draft}
+          onCouponCodeChange={coupon.setDraft}
+          onApplyCoupon={coupon.apply}
+          couponError={coupon.error}
         />
         {empty ? (
           <Button size="lg" className="w-full" disabled>

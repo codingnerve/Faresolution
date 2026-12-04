@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PLAN_IDS } from "@/lib/data/content/plans";
 import {
+  checkoutSchema,
   claimSchema,
   COMPANY_SIZE_VALUES,
   CONTACT_TOPIC_OPTIONS,
@@ -399,5 +400,55 @@ describe("honeypot", () => {
 
   it("does not name a form type, so every form can show it", () => {
     expect(HONEYPOT_ERROR).not.toMatch(/draft|message|claim|interest/i);
+  });
+});
+
+describe("checkoutSchema", () => {
+  const VALID = {
+    name: "Jamie Lee", email: "jamie@example.com", phone: "+1 555 0100 0100",
+    billingAddress: { line1: "1 Main St", city: "Springfield", state: "IL", postalCode: "62701", country: "US" },
+  };
+
+  it("accepts a complete, valid submission", () => {
+    expect(checkoutSchema.safeParse(VALID).success).toBe(true);
+  });
+  it("rejects a missing billing address field", () => {
+    const { billingAddress, ...rest } = VALID;
+    const result = checkoutSchema.safeParse({ ...rest, billingAddress: { ...billingAddress, city: "" } });
+    expect(result.success).toBe(false);
+  });
+  it("rejects an invalid email", () => {
+    expect(checkoutSchema.safeParse({ ...VALID, email: "not-an-email" }).success).toBe(false);
+  });
+  it("trims text and treats a blank second address line as absent", () => {
+    const result = checkoutSchema.safeParse({
+      ...VALID,
+      name: "  Jamie Lee  ",
+      billingAddress: { ...VALID.billingAddress, line2: "   " },
+    });
+    expect(result.data?.name).toBe("Jamie Lee");
+    expect(result.data?.billingAddress.line2).toBeUndefined();
+  });
+  it("keeps a filled second address line and rejects one over 120 characters", () => {
+    const withLine2 = (line2: string) => ({ ...VALID, billingAddress: { ...VALID.billingAddress, line2 } });
+    expect(checkoutSchema.safeParse(withLine2("Flat 2")).data?.billingAddress.line2).toBe("Flat 2");
+    expect(checkoutSchema.safeParse(withLine2("x".repeat(121))).success).toBe(false);
+  });
+  it("rejects a missing billing address as a whole", () => {
+    expect(checkoutSchema.safeParse({ ...VALID, billingAddress: undefined }).success).toBe(false);
+  });
+  it("drops fields it does not ask for, so card details are never carried along", () => {
+    const result = checkoutSchema.safeParse({
+      ...VALID,
+      cardNumber: "4111111111111111",
+      billingAddress: { ...VALID.billingAddress, cvv: "123" },
+    });
+    expect(result.data).toEqual(VALID);
+  });
+  it("rejects a filled honeypot, and reports it as the only problem", () => {
+    const result = checkoutSchema.safeParse({ ...VALID, [HONEYPOT_FIELD]: "bot" });
+    expect(result.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([
+      [HONEYPOT_FIELD, HONEYPOT_ERROR],
+    ]);
   });
 });

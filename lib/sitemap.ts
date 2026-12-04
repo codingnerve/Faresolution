@@ -6,7 +6,7 @@
  *
  * The sitemap lists every indexable page and nothing else: no noindex pages
  * (product reviews and screenshots tabs while empty, comparisons that are not
- * editor picks, review draft forms, /design), no /saved or /cart, and no query URLs.
+ * editor picks, review draft forms, /design), no /saved, /cart or /checkout, and no query URLs.
  * Listing pages beyond the first canonicalise to the bare path, so every
  * product, category, industry and article is listed directly.
  */
@@ -110,7 +110,7 @@ export function buildSitemapEntries(input: SitemapInput): MetadataRoute.Sitemap 
 /**
  * Crawl rules: everything may be crawled except on-site search results
  * (`?q=` anywhere in the query string; Google and Bing support `*`). Noindex
- * pages (/design, /saved, /cart, review drafts, empty tabs, R14 pages) are NOT
+ * pages (/design, /saved, /cart, /checkout, review drafts, empty tabs, R14 pages) are NOT
  * disallowed: a crawler has to fetch them to see their noindex tag, otherwise
  * a linked URL could still be indexed without content.
  */

@@ -90,7 +90,7 @@ describe("buildSitemapEntries", () => {
   });
 
   it("excludes noindex and private routes", () => {
-    for (const path of ["/design", "/saved", "/cart", "/reviews/write", ...NOINDEX_UNTIL_REVIEWS_OPEN]) {
+    for (const path of ["/design", "/saved", "/cart", "/checkout", "/reviews/write", ...NOINDEX_UNTIL_REVIEWS_OPEN]) {
       expect(has(path), path).toBe(false);
     }
     expect(paths.some((p) => p.startsWith("/reviews/write/"))).toBe(false);

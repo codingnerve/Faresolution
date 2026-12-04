@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { useId, type ReactNode } from "react";
 import { FulfillmentControl } from "@/components/admin/FulfillmentControl";
+import { PaymentResolutionControl } from "@/components/admin/PaymentResolutionControl";
 import { ConfirmationDocument } from "@/components/orders/ConfirmationDocument";
 import { METHOD_LABELS } from "@/components/orders/status";
 import { Button } from "@/components/ui/Button";
@@ -14,7 +15,7 @@ import type { Order, PaymentOutcome } from "@/lib/orders/types";
 // Fixed words: a title built from the order would need its own check. noindex comes from the layout.
 export const metadata: Metadata = { title: "Demo order record" };
 
-const OUTCOMES: Record<PaymentOutcome, string> = { success: "Demo success", failure: "Demo failure" };
+const OUTCOMES: Record<PaymentOutcome, string> = { success: "Demo success", failure: "Demo failure", pending: "Demo pending" };
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
@@ -89,6 +90,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
             </Button>
             <h1 className="type-h1 mt-3 wrap-anywhere text-navy">Demo order {order.orderReference}</h1>
           </div>
+          <PaymentResolutionControl orderId={order.id} paymentStatus={order.paymentStatus} />
           <FulfillmentControl orderId={order.id} current={order.fulfillmentStatus} paymentStatus={order.paymentStatus} />
         </div>
         <ConfirmationDocument order={order} variant="admin" />

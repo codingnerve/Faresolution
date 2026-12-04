@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -87,7 +87,7 @@ describe("order store", () => {
 
     const stats = await store.getOrderStats();
     expect(stats).toEqual({
-      totalOrders: 2, totalCustomers: 2, successfulTransactions: 1, failedTransactions: 1, pendingOrders: 0, totalDemoSalesCents: 2160,
+      totalOrders: 2, totalCustomers: 2, successfulTransactions: 1, failedTransactions: 1, awaitingPaymentOrders: 0, pendingPayments: 0, totalDemoSalesCents: 2160,
     });
   });
 
@@ -162,5 +162,111 @@ describe("order store", () => {
     const stored = await store.getOrder(order.id);
     expect(stored).toMatchObject({ paymentStatus: "demo_success", fulfillmentStatus: "delivered" });
     expect(stored?.paymentAttempts).toHaveLength(1);
+  });
+});
+
+describe("order store: pending demo payments", () => {
+  const newOrder = (email = CUSTOMER.email) =>
+    store.createOrder({ customer: { ...CUSTOMER, email }, items: ITEMS, couponCode: null, subtotalCents: 2000, discountCents: 0, taxCents: 160, totalCents: 2160, paymentMethod: "paypal" });
+  const attempt = (transactionRef: string, outcome: "success" | "failure" | "pending") => ({
+    id: transactionRef, method: "paypal" as const, outcome, transactionRef, processedAt: new Date().toISOString(),
+  });
+  async function pendingOrder(email?: string) {
+    const { id } = await newOrder(email);
+    await store.recordPaymentAttempt(id, attempt(`DEMO-PAYPAL-wait-${id}`, "pending"), "demo_pending", "awaiting_payment");
+    return (await store.getOrder(id))!;
+  }
+  const file = () => readFileSync(join(dir, "orders.json"), "utf8");
+
+  it("records a pending attempt without starting fulfillment", async () => {
+    expect(await pendingOrder()).toMatchObject({ paymentStatus: "demo_pending", fulfillmentStatus: "awaiting_payment" });
+  });
+
+  it("returns a pending order unchanged to any further payment, writing nothing", async () => {
+    const order = await pendingOrder();
+    const before = file();
+    for (const [outcome, status] of [["success", "demo_success"], ["failure", "demo_failed"], ["pending", "demo_pending"]] as const) {
+      const result = await store.recordPaymentAttempt(order.id, attempt(outcome, outcome), status, "processing");
+      expect(result).toEqual({ outcome: "ok", order });
+    }
+    expect(file()).toBe(before);
+  });
+
+  it("keeps only the first of several concurrent payments when that one is pending", async () => {
+    const { id } = await newOrder();
+    await Promise.all([
+      store.recordPaymentAttempt(id, attempt("first", "pending"), "demo_pending", "awaiting_payment"),
+      store.recordPaymentAttempt(id, attempt("second", "success"), "demo_success", "processing"),
+    ]);
+    const order = await store.getOrder(id);
+    expect(order?.paymentStatus).toBe("demo_pending");
+    expect(order?.paymentAttempts.map((a) => a.id)).toEqual(["first"]);
+  });
+
+  it.each([
+    ["success", "demo_success", "processing"],
+    ["failure", "demo_failed", "awaiting_payment"],
+  ] as const)("resolves a pending order as %s, appending the attempt", async (outcome, status, fulfillmentStatus) => {
+    const order = await pendingOrder();
+    const resolution = attempt("DEMO-PAYPAL-resolved", outcome);
+    const result = await store.resolvePendingPayment(order.id, resolution, status);
+    const stored = await store.getOrder(order.id);
+    expect(result).toEqual({ outcome: "resolved", order: stored });
+    expect(stored).toMatchObject({ paymentStatus: status, fulfillmentStatus });
+    expect(stored?.paymentAttempts).toEqual([...order.paymentAttempts, resolution]);
+  });
+
+  it.each([
+    ["awaiting payment", null],
+    ["successful", ["success", "demo_success"]],
+    ["failed", ["failure", "demo_failed"]],
+  ] as const)("refuses to resolve an order that is %s, writing nothing", async (_label, paid) => {
+    const { id } = await newOrder();
+    if (paid) await store.recordPaymentAttempt(id, attempt("paid", paid[0]), paid[1], "awaiting_payment");
+    const before = file();
+    expect(await store.resolvePendingPayment(id, attempt("late", "success"), "demo_success")).toEqual({ outcome: "not-pending" });
+    expect(file()).toBe(before);
+  });
+
+  it("answers not-found when resolving an unknown order", async () => {
+    expect(await store.resolvePendingPayment("nope", attempt("a", "success"), "demo_success")).toEqual({ outcome: "not-found" });
+  });
+
+  it("resolves exactly once when resolutions arrive together", async () => {
+    const order = await pendingOrder();
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, i) => {
+        const succeed = i % 2 === 0;
+        return createOrderStore(dir).resolvePendingPayment(order.id, attempt(`r${i}`, succeed ? "success" : "failure"), succeed ? "demo_success" : "demo_failed");
+      }),
+    );
+    expect(results.map((r) => r.outcome)).toEqual(["resolved", ...Array(7).fill("not-pending")]);
+    const stored = await store.getOrder(order.id);
+    expect(stored?.paymentStatus).toBe("demo_success");
+    expect(stored?.paymentAttempts.map((a) => a.id)).toEqual([order.paymentAttempts[0].id, "r0"]);
+  });
+
+  it("searches every attempt's transaction reference, ignoring case", async () => {
+    const order = await pendingOrder();
+    await store.resolvePendingPayment(order.id, attempt("DEMO-PAYPAL-abc999", "success"), "demo_success");
+    await pendingOrder("other@example.com");
+    for (const query of ["demo-paypal-ABC999", `wait-${order.id}`]) {
+      expect((await store.listOrders({ query })).map((o) => o.id)).toEqual([order.id]);
+    }
+  });
+
+  it("filters by and counts pending payments apart from orders awaiting payment", async () => {
+    const waiting = await newOrder("waiting@example.com");
+    const pending = await pendingOrder();
+    expect((await store.listOrders({ paymentStatus: "demo_pending" })).map((o) => o.id)).toEqual([pending.id]);
+    expect((await store.listOrders({ paymentStatus: "pending" })).map((o) => o.id)).toEqual([waiting.id]);
+    expect(await store.getOrderStats()).toMatchObject({
+      awaitingPaymentOrders: 1, pendingPayments: 1, successfulTransactions: 0, failedTransactions: 0, totalDemoSalesCents: 0,
+    });
+  });
+
+  it("will not set fulfillment on a pending order", async () => {
+    const order = await pendingOrder();
+    expect(await store.updatePaidOrderFulfillment(order.id, "delivered")).toEqual({ outcome: "not-paid" });
   });
 });

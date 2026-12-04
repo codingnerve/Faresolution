@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FulfillmentControl } from "@/components/admin/FulfillmentControl";
 import { OrdersTable } from "@/components/admin/OrdersTable";
+import { PaymentResolutionControl } from "@/components/admin/PaymentResolutionControl";
 import type { CreateOrderInput } from "@/lib/orders/store";
 import type { Order, PaymentOutcome } from "@/lib/orders/types";
 
@@ -61,7 +62,6 @@ function input(name: string, email: string): CreateOrderInput {
 async function seed(orderStore: Store, name: string, email: string, ...outcomes: PaymentOutcome[]): Promise<Order> {
   let order = await orderStore.createOrder(input(name, email));
   for (const [index, outcome] of outcomes.entries()) {
-    const succeeded = outcome === "success";
     const result = await orderStore.recordPaymentAttempt(
       order.id,
       {
@@ -71,8 +71,8 @@ async function seed(orderStore: Store, name: string, email: string, ...outcomes:
         transactionRef: `DEMO-PAYPAL-${outcome}-${index}`,
         processedAt: "2026-12-04T10:11:12.000Z",
       },
-      succeeded ? "demo_success" : "demo_failed",
-      succeeded ? "processing" : "awaiting_payment",
+      ({ success: "demo_success", failure: "demo_failed", pending: "demo_pending" } as const)[outcome],
+      outcome === "success" ? "processing" : "awaiting_payment",
     );
     if (result.outcome !== "ok") throw new Error(`setup failed: ${result.outcome}`);
     order = result.order;
@@ -158,6 +158,30 @@ describe("/admin/orders", () => {
     expect(shown(await listPage({ status: "demo_success" }))).toEqual([alex]);
     expect(shown(await listPage({ status: "pending" }))).toEqual([jamie]);
     expect(shown(await listPage({ q: "alex", status: "pending" }))).toEqual([]);
+  });
+
+  it("filters pending payments, and searches by transaction reference", async () => {
+    const { orderStore } = await load();
+    const jamie = await seed(orderStore, "Jamie Lee", "jamie@example.com");
+    const alex = await seed(orderStore, "Alex Rivera", "alex@example.com", "failure", "pending");
+    const shown = (html: string) => [jamie, alex].filter((order) => html.includes(order.orderReference));
+    expect(shown(await listPage({ status: "demo_pending" }))).toEqual([alex]);
+    expect(shown(await listPage({ q: "demo-paypal-pending-1" }))).toEqual([alex]);
+    expect(shown(await listPage({ q: "DEMO-PAYPAL-failure-0" }))).toEqual([alex]);
+    expect(shown(await listPage({ q: "DEMO-PAYPAL-none" }))).toEqual([]);
+  });
+
+  it("offers the four payment statuses and says the search takes a transaction ID", async () => {
+    const html = await listPage();
+    const select = /<select [^>]*name="status"[^>]*>(.*?)<\/select>/.exec(html)![1];
+    expect([...select.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)</g)].map(([, value, label]) => [value, label])).toEqual([
+      ["", "Any payment status"],
+      ["demo_success", "Demo payment successful"],
+      ["demo_failed", "Demo payment failed"],
+      ["demo_pending", "Demo payment pending"],
+      ["pending", "Awaiting payment"],
+    ]);
+    expect(text(html)).toContain("Reference, name, email or transaction ID");
   });
 
   it("includes the whole of both end days in a date range", async () => {
@@ -262,6 +286,27 @@ describe("/admin/orders/[orderId]", () => {
     for (const block of blocks) expect(block).toContain("print:hidden");
   });
 
+  it("offers to confirm or fail a pending payment, off the printout", async () => {
+    const { orderStore } = await load();
+    const order = await seed(orderStore, "Jamie Lee", "jamie@example.com", "pending");
+    const html = await detailPage(order.id);
+    expect(text(html)).toContain("Confirm as successful");
+    expect(text(html)).toContain("Mark as failed");
+    expect(text(html)).toContain("Payment pending confirmation");
+    expect(text(html)).toContain("Outcome Demo pending");
+    const printed = withoutAdminOnly(html);
+    expect(printed).not.toContain("Confirm as successful");
+    expect(printed).not.toContain("Mark as failed");
+  });
+
+  it.each(["", "success", "failure"] as const)("offers no resolution after '%s'", async (outcome) => {
+    const { orderStore } = await load();
+    const order = await seed(orderStore, "Jamie Lee", "jamie@example.com", ...(outcome ? [outcome] : []));
+    const html = await detailPage(order.id);
+    expect(html).not.toContain("Confirm as successful");
+    expect(html).not.toContain("Mark as failed");
+  });
+
   it("says when no payment has been attempted", async () => {
     const { orderStore } = await load();
     const order = await seed(orderStore, "Jamie Lee", "jamie@example.com");
@@ -315,6 +360,7 @@ describe("OrdersTable", () => {
       "Date",
       "Method",
       "Payment status",
+      "Transaction ID",
       "Demo total",
       "Fulfillment",
       "Details",
@@ -343,10 +389,25 @@ describe("OrdersTable", () => {
 
   it("colours the payment status", () => {
     const badge = (paymentStatus: Order["paymentStatus"]) =>
-      /<span class="([^"]*)">Demo payment/.exec(table({ ...ORDER, paymentStatus }))?.[1] ?? "";
+      /<span class="([^"]*)">(?:Demo payment|Awaiting payment)/.exec(table({ ...ORDER, paymentStatus }))?.[1] ?? "";
     expect(badge("demo_success")).toContain("text-success");
     expect(badge("demo_failed")).toContain("text-danger");
+    expect(badge("demo_pending")).toContain("text-amber-ink");
     expect(badge("pending")).toContain("text-subtle");
+  });
+
+  it("shows the latest attempt's transaction ID, or that there is none", () => {
+    const attempts = ["DEMO-PAYPAL-000000000001", "DEMO-PAYPAL-000000000002"].map((transactionRef) => ({
+      id: transactionRef,
+      method: "paypal" as const,
+      outcome: "failure" as const,
+      transactionRef,
+      processedAt: "2026-12-04T08:05:00.000Z",
+    }));
+    const words = text(table({ ...ORDER, paymentAttempts: attempts }));
+    expect(words).toContain("DEMO-PAYPAL-000000000002");
+    expect(words).not.toContain("DEMO-PAYPAL-000000000001");
+    expect(text(table(ORDER))).toContain("None yet");
   });
 });
 
@@ -373,7 +434,7 @@ describe("FulfillmentControl", () => {
     expect(html).toMatch(/<option value="delivered" selected="">/);
   });
 
-  it.each(["pending", "demo_failed"] as const)("is disabled, and says why, while the payment is %s", (paymentStatus) => {
+  it.each(["pending", "demo_pending", "demo_failed"] as const)("is disabled, and says why, while the payment is %s", (paymentStatus) => {
     const html = control({ paymentStatus, current: "awaiting_payment" });
     expect(button(html, "Save")).toMatch(DISABLED);
     expect(button(html, "Mark delivered")).toMatch(DISABLED);
@@ -385,5 +446,22 @@ describe("FulfillmentControl", () => {
 
   it("keeps a status region for the result", () => {
     expect(control()).toMatch(/role="status"/);
+  });
+});
+
+describe("PaymentResolutionControl", () => {
+  const control = (paymentStatus: Order["paymentStatus"]) =>
+    renderToStaticMarkup(<PaymentResolutionControl orderId="order-1" paymentStatus={paymentStatus} />);
+
+  it("offers both resolutions for a pending payment, with a status region", () => {
+    const html = control("demo_pending");
+    expect(html).toMatch(/<button [^>]*type="button"[^>]*>Confirm as successful<\/button>/);
+    expect(html).toMatch(/<button [^>]*type="button"[^>]*>Mark as failed<\/button>/);
+    expect(html).toMatch(/role="status"/);
+    expect(text(html)).toContain("Nothing is charged or sent");
+  });
+
+  it.each(["pending", "demo_success", "demo_failed"] as const)("shows nothing while the payment is %s", (paymentStatus) => {
+    expect(control(paymentStatus)).toBe("");
   });
 });

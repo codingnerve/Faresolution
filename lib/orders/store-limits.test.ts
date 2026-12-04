@@ -91,6 +91,14 @@ describe("stored order cap", () => {
     expect(ids()).toContain("paid0");
   });
 
+  it("evicts a pending payment like any other order that has not succeeded", async () => {
+    seed([...many("paid", 10, 0, "demo_success"), stored("waiting", 100, "demo_pending"), ...many("p", MAX_STORED_ORDERS - 11, 200, "pending")]);
+    await store.createOrder(INPUT);
+    expect(ids()).not.toContain("waiting");
+    expect(ids()).toContain("paid0");
+    expect(ids()).toContain("p0");
+  });
+
   it("judges age by when an order was created, not by where it sits in the file", async () => {
     seed([...many("p", MAX_STORED_ORDERS - 1, 100, "pending"), stored("oldest", 1, "demo_failed")]);
     await store.createOrder(INPUT);
@@ -184,6 +192,19 @@ describe("payment attempt cap", () => {
     const results = await Promise.all(Array.from({ length: 6 }, (_, i) => record(id, `race${i}`)));
     expect(results.map((result) => result.outcome)).toEqual(["ok", ...Array(5).fill("attempt-limit")]);
     expect((await store.getOrder(id))?.paymentAttempts).toHaveLength(MAX_PAYMENT_ATTEMPTS);
+  });
+
+  it("does not stop a pending payment from being resolved after the last allowed attempt", async () => {
+    const id = await failedTimes(MAX_PAYMENT_ATTEMPTS - 1);
+    expect((await store.recordPaymentAttempt(id, attempt("last", "pending"), "demo_pending", "awaiting_payment")).outcome).toBe("ok");
+    const waiting = await store.getOrder(id);
+    expect(waiting?.paymentAttempts).toHaveLength(MAX_PAYMENT_ATTEMPTS);
+    // The customer's further payment is answered with the order, not the limit.
+    expect(await record(id, "again")).toEqual({ outcome: "ok", order: waiting });
+    expect((await store.resolvePendingPayment(id, attempt("resolve", "failure"), "demo_failed")).outcome).toBe("resolved");
+    expect((await store.getOrder(id))?.paymentAttempts).toHaveLength(MAX_PAYMENT_ATTEMPTS + 1);
+    // And the cap still holds for the customer afterwards.
+    expect(await record(id, "more")).toEqual({ outcome: "attempt-limit" });
   });
 
   it("answers not-found for an unknown order", async () => {

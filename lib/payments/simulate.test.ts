@@ -15,6 +15,13 @@ describe("simulatePayment", () => {
     expect(simulatePayment({ method: "paypal", requestedOutcome: "success" }).outcome).toBe("failure");
   });
 
+  it("simulates a pending outcome, whether requested or forced", () => {
+    expect(simulatePayment({ method: "paypal", requestedOutcome: "pending" }).outcome).toBe("pending");
+    process.env.DEMO_PAYMENT_FORCE_OUTCOME = "pending";
+    expect(simulatePayment({ method: "paypal", requestedOutcome: "success" }).outcome).toBe("pending");
+    expect(simulatePayment({ method: "paypal", requestedOutcome: "failure" }).outcome).toBe("pending");
+  });
+
   it("ignores an invalid env override value", () => {
     process.env.DEMO_PAYMENT_FORCE_OUTCOME = "banana";
     expect(simulatePayment({ method: "paypal", requestedOutcome: "success" }).outcome).toBe("success");

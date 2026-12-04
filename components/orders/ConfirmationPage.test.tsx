@@ -71,6 +71,12 @@ const FAILED: Partial<Order> = {
   fulfillmentStatus: "awaiting_payment",
 };
 
+const PENDING: Partial<Order> = {
+  paymentStatus: "demo_pending",
+  paymentAttempts: [attempt("pending", "DEMO-PAYPAL-000000000003")],
+  fulfillmentStatus: "awaiting_payment",
+};
+
 const document = (patch: Partial<Order> = {}, variant: "customer" | "admin" = "customer") =>
   renderToStaticMarkup(<ConfirmationDocument order={{ ...ORDER, ...patch }} variant={variant} />);
 /** Visible words only, one space between elements. */
@@ -78,7 +84,7 @@ const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "
 
 describe("ConfirmationDocument", () => {
   it.each(["customer", "admin"] as const)("says it is a test, first, in the %s variant", (variant) => {
-    for (const patch of [{}, FAILED, { paymentStatus: "pending" as const, paymentAttempts: [] }]) {
+    for (const patch of [{}, FAILED, PENDING, { paymentStatus: "pending" as const, paymentAttempts: [] }]) {
       const html = document(patch, variant);
       expect(text(html).startsWith(BANNER)).toBe(true);
       expect(text(html)).toContain("No real money moves and no software is sent.");
@@ -152,14 +158,30 @@ describe("ConfirmationDocument", () => {
     expect(words).toContain(NOTHING_SENT);
   });
 
-  it.each(["demo_failed", "pending"] as const)("gives no delivery note while %s", (paymentStatus) => {
+  it.each(["demo_failed", "demo_pending", "pending"] as const)("gives no delivery note while %s", (paymentStatus) => {
     const html = document({ ...FAILED, paymentStatus });
     expect(html).not.toContain("24 hours");
     expect(html).not.toContain("delivered");
     expect(html).not.toContain(NOTHING_SENT);
     expect(html).not.toContain("Demo payment successful");
-    expect(html).toContain(paymentStatus === "pending" ? "Demo payment pending" : "Demo payment failed");
+    const labels = { demo_failed: "Demo payment failed", demo_pending: "Demo payment pending", pending: "Awaiting payment" };
+    expect(html).toContain(labels[paymentStatus]);
   });
+
+  it.each(["customer", "admin"] as const)("says a submitted payment is pending confirmation, in the %s variant", (variant) => {
+    const words = text(document(PENDING, variant));
+    expect(words).toContain("Payment pending confirmation");
+    expect(words).toContain("Nothing has been charged");
+    expect(words).toContain("Demo transaction reference DEMO-PAYPAL-000000000003");
+    expect(words).not.toMatch(/deliver|24 hours|will be sent/i);
+  });
+
+  it.each([{}, FAILED, { paymentStatus: "pending" as const, paymentAttempts: [] }])(
+    "says nothing about confirmation for any other status",
+    (patch) => {
+      expect(document(patch)).not.toContain("pending confirmation");
+    },
+  );
 
   it("copes with an order that has no payment attempt", () => {
     expect(text(document({ paymentStatus: "pending", paymentAttempts: [] }, "admin"))).toContain(
@@ -226,12 +248,11 @@ describe("/order-confirmation/[orderId] page", () => {
   async function paidOrder(outcome: PaymentAttempt["outcome"]) {
     const { store } = await load();
     const order = await store.createOrder(INPUT);
-    const succeeded = outcome === "success";
     await store.recordPaymentAttempt(
       order.id,
       attempt(outcome, "DEMO-PAYPAL-00000000000a"),
-      succeeded ? "demo_success" : "demo_failed",
-      succeeded ? "processing" : "awaiting_payment",
+      ({ success: "demo_success", failure: "demo_failed", pending: "demo_pending" } as const)[outcome],
+      outcome === "success" ? "processing" : "awaiting_payment",
     );
     return order;
   }
@@ -280,7 +301,19 @@ describe("/order-confirmation/[orderId] page", () => {
     expect(html).toContain(`href="/checkout/pay/${order.id}"`);
   });
 
-  it("sends a pending order to its pay page", async () => {
+  it("shows a payment waiting for confirmation, with no way to pay again and no delivery promise", async () => {
+    const order = await paidOrder("pending");
+    const { html, errors } = await request(order.id);
+    expect(errors).toEqual([]);
+    expect(text(html)).toContain(BANNER);
+    expect(html).toContain("Payment pending confirmation");
+    expect(html).toContain("DEMO-PAYPAL-00000000000a");
+    expect(html).not.toContain("24 hours");
+    expect(html).not.toContain(NOTHING_SENT);
+    expect(html).not.toContain(`/checkout/pay/${order.id}`);
+  });
+
+  it("sends an order awaiting payment to its pay page", async () => {
     const { store } = await load();
     const order = await store.createOrder(INPUT);
     const { html, errors } = await request(order.id);

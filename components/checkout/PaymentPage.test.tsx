@@ -80,14 +80,15 @@ describe("PaymentPanel", () => {
     expect(razorpay).not.toContain("<img");
   });
 
-  it("offers success, and failure as a labelled testing control", () => {
+  it("offers success, with failure and pending as labelled testing controls", () => {
     const html = panel();
-    expect(buttons(html)).toHaveLength(2);
+    expect(buttons(html)).toHaveLength(3);
+    expect(html.indexOf("Developer testing controls")).toBeLessThan(html.indexOf("Simulate pending payment"));
     expect(html.indexOf("Simulate successful payment")).toBeLessThan(html.indexOf("Developer testing controls"));
     expect(html.indexOf("Developer testing controls")).toBeLessThan(html.indexOf("Simulate failed payment"));
   });
 
-  it("disables both controls while a payment is running", () => {
+  it("disables every control while a payment is running", () => {
     for (const button of buttons(panel())) expect(button).not.toContain('disabled=""');
     for (const button of buttons(panel({}, true))) expect(button).toContain('disabled=""');
   });
@@ -160,6 +161,16 @@ describe("/checkout/pay/[orderId] page", () => {
   it("is not found for an unknown order id", async () => {
     const { errors } = await request("not-a-real-id");
     expect(errors).toEqual(["NOT_FOUND"]);
+    expect(view.orders).toEqual([]);
+  });
+
+  it("sends an order waiting for confirmation to its confirmation, offering no way to pay again", async () => {
+    const { store } = await load();
+    const order = await store.createOrder(INPUT);
+    const attempt = { id: "a1", method: "paypal" as const, outcome: "pending" as const, transactionRef: "r", processedAt: order.createdAt };
+    await store.recordPaymentAttempt(order.id, attempt, "demo_pending", "awaiting_payment");
+    const { errors } = await request(order.id);
+    expect(errors).toEqual([`REDIRECT ${order.confirmationPath}`]);
     expect(view.orders).toEqual([]);
   });
 

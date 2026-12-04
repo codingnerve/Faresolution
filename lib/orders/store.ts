@@ -19,14 +19,15 @@
  * (no pm2 cluster mode) - good enough for this demo, not a cross-process lock.
  *
  * The file is bounded (see `lib/orders/limits.ts`): it keeps at most
- * `MAX_STORED_ORDERS` orders and each order `MAX_PAYMENT_ATTEMPTS` attempts.
+ * `MAX_STORED_ORDERS` orders and each order `MAX_PAYMENT_ATTEMPTS` attempts,
+ * plus the one that settles a payment left pending at that limit.
  * It holds personal data, so what the store creates is readable by its own user
  * only, and an unreadable file is reported without quoting it.
  */
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { hasUsedAllPaymentAttempts, MAX_STORED_ORDERS } from "@/lib/orders/limits";
+import { hasUsedAllPaymentAttempts, isClosedToPayment, MAX_STORED_ORDERS } from "@/lib/orders/limits";
 import { generateOrderReference } from "@/lib/orders/reference";
 import type {
   Customer,
@@ -59,8 +60,10 @@ export interface ListOrdersFilter {
 
 export type PaidFulfillmentUpdate = { outcome: "updated"; order: Order } | { outcome: "not-found" | "not-paid" };
 
-/** "ok" carries the order as it now stands: with the new attempt, or untouched if it had already succeeded. */
+/** "ok" carries the order as it now stands: with the new attempt, or untouched if it was closed to payment. */
 export type PaymentRecord = { outcome: "ok"; order: Order } | { outcome: "not-found" } | { outcome: "attempt-limit" };
+
+export type PendingResolution = { outcome: "resolved"; order: Order } | { outcome: "not-found" | "not-pending" };
 
 /**
  * `orders.json` is not valid JSON. It deliberately carries neither the parse
@@ -80,7 +83,10 @@ export interface OrderStats {
   totalCustomers: number;
   successfulTransactions: number;
   failedTransactions: number;
-  pendingOrders: number;
+  /** No payment submitted yet. */
+  awaitingPaymentOrders: number;
+  /** A payment submitted and waiting to be confirmed. */
+  pendingPayments: number;
   totalDemoSalesCents: number;
 }
 
@@ -190,7 +196,12 @@ export function createOrderStore(baseDir: string) {
     if (filter.query) {
       const needle = filter.query.trim().toLowerCase();
       if (needle) {
-        const haystack = [order.orderReference, order.customer.name, order.customer.email]
+        const haystack = [
+          order.orderReference,
+          order.customer.name,
+          order.customer.email,
+          ...order.paymentAttempts.map((attempt) => attempt.transactionRef),
+        ]
           .join(" ")
           .toLowerCase();
         if (!haystack.includes(needle)) return false;
@@ -253,10 +264,11 @@ export function createOrderStore(baseDir: string) {
   }
 
   /**
-   * Appends an attempt and sets both statuses. A succeeded order is final: it
-   * is returned untouched and nothing is written. An unpaid order that has used
-   * all its attempts is refused. Both checks run under the write lock, so of
-   * several concurrent successes only the first is kept, and concurrent calls
+   * Appends an attempt and sets both statuses. An order that has succeeded, or
+   * is waiting for its payment to be confirmed, is closed to further payments:
+   * it is returned untouched and nothing is written. An unpaid order that has
+   * used all its attempts is refused. Both checks run under the write lock, so
+   * of several concurrent successes only the first is kept, and concurrent calls
    * cannot pass the limit together.
    */
   async function recordPaymentAttempt(
@@ -269,7 +281,7 @@ export function createOrderStore(baseDir: string) {
       const orders = await readAll();
       const index = orders.findIndex((order) => order.id === id);
       if (index === -1) return { outcome: "not-found" };
-      if (orders[index].paymentStatus === "demo_success") return { outcome: "ok", order: orders[index] };
+      if (isClosedToPayment(orders[index])) return { outcome: "ok", order: orders[index] };
       if (hasUsedAllPaymentAttempts(orders[index])) return { outcome: "attempt-limit" };
       const updated: Order = {
         ...orders[index],
@@ -281,6 +293,35 @@ export function createOrderStore(baseDir: string) {
       orders[index] = updated;
       await writeAll(orders);
       return { outcome: "ok", order: updated };
+    });
+  }
+
+  /**
+   * Settles a payment that is waiting to be confirmed, appending the attempt that
+   * settled it, and refuses any other order. The status is read under the write
+   * lock, so of several concurrent resolutions only the first is kept. The
+   * customer's attempt limit does not apply: a pending order must be settleable.
+   */
+  async function resolvePendingPayment(
+    id: string,
+    attempt: PaymentAttempt,
+    paymentStatus: "demo_success" | "demo_failed",
+  ): Promise<PendingResolution> {
+    return enqueue(async () => {
+      const orders = await readAll();
+      const index = orders.findIndex((order) => order.id === id);
+      if (index === -1) return { outcome: "not-found" };
+      if (orders[index].paymentStatus !== "demo_pending") return { outcome: "not-pending" };
+      const updated: Order = {
+        ...orders[index],
+        paymentAttempts: [...orders[index].paymentAttempts, attempt],
+        paymentStatus,
+        fulfillmentStatus: paymentStatus === "demo_success" ? "processing" : "awaiting_payment",
+        updatedAt: new Date().toISOString(),
+      };
+      orders[index] = updated;
+      await writeAll(orders);
+      return { outcome: "resolved", order: updated };
     });
   }
 
@@ -326,7 +367,8 @@ export function createOrderStore(baseDir: string) {
     const totalCustomers = new Set(orders.map((order) => order.customer.email.trim().toLowerCase())).size;
     const successfulTransactions = orders.filter((order) => order.paymentStatus === "demo_success").length;
     const failedTransactions = orders.filter((order) => order.paymentStatus === "demo_failed").length;
-    const pendingOrders = orders.filter((order) => order.paymentStatus === "pending").length;
+    const awaitingPaymentOrders = orders.filter((order) => order.paymentStatus === "pending").length;
+    const pendingPayments = orders.filter((order) => order.paymentStatus === "demo_pending").length;
     const totalDemoSalesCents = orders
       .filter((order) => order.paymentStatus === "demo_success")
       .reduce((sum, order) => sum + order.totalCents, 0);
@@ -335,7 +377,8 @@ export function createOrderStore(baseDir: string) {
       totalCustomers,
       successfulTransactions,
       failedTransactions,
-      pendingOrders,
+      awaitingPaymentOrders,
+      pendingPayments,
       totalDemoSalesCents,
     };
   }
@@ -345,6 +388,7 @@ export function createOrderStore(baseDir: string) {
     getOrder,
     listOrders,
     recordPaymentAttempt,
+    resolvePendingPayment,
     updateFulfillmentStatus,
     updatePaidOrderFulfillment,
     getOrderStats,

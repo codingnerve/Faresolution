@@ -27,8 +27,9 @@ export interface OrderItem {
 }
 
 export type PaymentMethod = "paypal" | "razorpay";
-export type PaymentOutcome = "success" | "failure";
-export type PaymentStatus = "pending" | "demo_success" | "demo_failed";
+export type PaymentOutcome = "success" | "failure" | "pending";
+/** "pending": no payment submitted yet. "demo_pending": one was submitted and is waiting for the admin to confirm it. */
+export type PaymentStatus = "pending" | "demo_pending" | "demo_success" | "demo_failed";
 export type FulfillmentStatus = "awaiting_payment" | "processing" | "delivered";
 /** What a paid order can be set to: "awaiting_payment" is only ever the payment step's doing. */
 export type PaidFulfillmentStatus = Exclude<FulfillmentStatus, "awaiting_payment">;

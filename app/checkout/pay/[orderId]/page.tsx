@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { PaymentView } from "@/components/checkout/PaymentView";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { Container } from "@/components/ui/Container";
+import { isClosedToPayment } from "@/lib/orders/limits";
 import { withoutCustomer } from "@/lib/orders/redact";
 import { orderStore } from "@/lib/orders/store";
 import { buildMetadata } from "@/lib/seo";
@@ -33,7 +34,8 @@ async function PayOrder({ params }: Params) {
   await connection();
   const order = await orderStore.getOrder(orderId);
   if (!order) notFound();
-  if (order.paymentStatus === "demo_success") redirect(order.confirmationPath);
+  // Succeeded or waiting to be confirmed: there is nothing left to pay.
+  if (isClosedToPayment(order)) redirect(order.confirmationPath);
   return <PaymentView key={order.id} order={withoutCustomer(order)} />;
 }
 

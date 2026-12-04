@@ -9,11 +9,25 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { isAdminAuthenticated } from "@/lib/admin/session";
 import { getProduct } from "@/lib/data";
-import { findOrderLinesProblem, MAX_ORDER_LINES, ORDER_LINES_MESSAGES, PAYMENT_LIMIT_MESSAGE } from "@/lib/orders/limits";
+import {
+  findOrderLinesProblem,
+  isClosedToPayment,
+  MAX_ORDER_LINES,
+  ORDER_LINES_MESSAGES,
+  PAYMENT_LIMIT_MESSAGE,
+} from "@/lib/orders/limits";
 import { computeOrderTotals, DEMO_COUPON_CODE, demoUnitPriceCents } from "@/lib/orders/pricing";
 import { withoutCustomer } from "@/lib/orders/redact";
+import { generateTransactionRef } from "@/lib/orders/reference";
 import { orderStore } from "@/lib/orders/store";
-import type { FulfillmentStatus, Order, OrderItem, PaymentMethod, PaymentOutcome } from "@/lib/orders/types";
+import type {
+  FulfillmentStatus,
+  Order,
+  OrderItem,
+  PaymentMethod,
+  PaymentOutcome,
+  PaymentStatus,
+} from "@/lib/orders/types";
 import { simulatePayment } from "@/lib/payments/simulate";
 import { checkoutSchema, HONEYPOT_ERROR, HONEYPOT_FIELD, type CheckoutValues } from "@/lib/validation";
 
@@ -42,10 +56,23 @@ export interface UpdateFulfillmentRequest {
 
 export type UpdateFulfillmentResult = { ok: true } | { ok: false; error: string };
 
+export interface ResolvePaymentRequest {
+  orderId: string;
+  result: Exclude<PaymentOutcome, "pending">;
+}
+
+export type ResolvePaymentResult = { ok: true } | { ok: false; error: string };
+
 const PAYMENT_METHODS = ["paypal", "razorpay"] as const satisfies readonly PaymentMethod[];
 const MAX_COUPON_LENGTH = 64;
 const MAX_SLUG_LENGTH = 100;
-const PAYMENT_OUTCOMES = ["success", "failure"] as const satisfies readonly PaymentOutcome[];
+const PAYMENT_OUTCOMES = ["success", "failure", "pending"] as const satisfies readonly PaymentOutcome[];
+const RESOLUTIONS = ["success", "failure"] as const satisfies readonly ResolvePaymentRequest["result"][];
+const STATUS_AFTER = {
+  success: "demo_success",
+  failure: "demo_failed",
+  pending: "demo_pending",
+} as const satisfies Record<PaymentOutcome, PaymentStatus>;
 const MAX_ORDER_ID_LENGTH = 64;
 const FULFILLMENT_STATUSES = ["awaiting_payment", "processing", "delivered"] as const satisfies readonly FulfillmentStatus[];
 
@@ -60,6 +87,8 @@ const INVALID_UPDATE = "We couldn't read that update. Reload the page and try ag
 const NEVER_AWAITING = "Only the demo payment sets Awaiting payment. Choose Processing or Delivered.";
 const NOT_PAID = "Fulfillment can only be changed once the demo payment has succeeded.";
 const UPDATE_NOT_SAVED = "We couldn't save that demo fulfillment status. Please try again.";
+const NOT_PENDING = "Only a pending demo payment can be confirmed or failed. This order is not pending.";
+const RESOLUTION_NOT_SAVED = "We couldn't save that demo payment result. Please try again.";
 
 // Only the keys named here are read: a client-sent price, name or total is dropped.
 const requestSchema = z.object({
@@ -79,6 +108,8 @@ const paymentSchema = z.object({
   orderId: orderIdSchema,
   requestedOutcome: z.enum(PAYMENT_OUTCOMES),
 });
+
+const resolutionSchema = z.object({ orderId: orderIdSchema, result: z.enum(RESOLUTIONS) });
 
 function refuse(error: string): { ok: false; error: string } {
   return { ok: false, error };
@@ -149,8 +180,9 @@ export async function createOrderAction(input: CreateOrderRequest): Promise<Crea
 /**
  * Runs one simulated payment for an order. The client names the order and
  * proposes a scenario; the server runs it through the simulator and stores the
- * result. An order that already succeeded is returned as it is; an unpaid one
- * that has used all its attempts is refused.
+ * result. An order that already succeeded, or whose payment is waiting to be
+ * confirmed, is returned as it is; an unpaid one that has used all its attempts
+ * is refused.
  */
 export async function payOrderAction(input: PayOrderRequest): Promise<PayOrderResult> {
   const request = paymentSchema.safeParse(input);
@@ -160,16 +192,15 @@ export async function payOrderAction(input: PayOrderRequest): Promise<PayOrderRe
   try {
     const order = await orderStore.getOrder(orderId);
     if (!order) return refuse(ORDER_NOT_FOUND);
-    if (order.paymentStatus === "demo_success") return { ok: true, order: withoutCustomer(order) };
+    if (isClosedToPayment(order)) return { ok: true, order: withoutCustomer(order) };
 
     const method = order.paymentMethod;
     const { outcome, transactionRef, processedAt } = simulatePayment({ method, requestedOutcome });
-    const succeeded = outcome === "success";
     const recorded = await orderStore.recordPaymentAttempt(
       order.id,
       { id: randomUUID(), method, outcome, transactionRef, processedAt },
-      succeeded ? "demo_success" : "demo_failed",
-      succeeded ? "processing" : "awaiting_payment",
+      STATUS_AFTER[outcome],
+      outcome === "success" ? "processing" : "awaiting_payment",
     );
     if (recorded.outcome === "not-found") return refuse(ORDER_NOT_FOUND);
     if (recorded.outcome === "attempt-limit") return refuse(PAYMENT_LIMIT_MESSAGE);
@@ -177,6 +208,43 @@ export async function payOrderAction(input: PayOrderRequest): Promise<PayOrderRe
   } catch (error) {
     logFailure("payOrderAction: the demo payment could not be recorded", error);
     return refuse(PAYMENT_NOT_SAVED);
+  }
+}
+
+/**
+ * Confirms or fails a pending demo payment, for the signed-in admin. It records
+ * one more attempt with a new mock transaction reference. This is the admin's own
+ * decision, so it does not go through the simulator or its forced outcome.
+ */
+export async function resolvePaymentAction(input: ResolvePaymentRequest): Promise<ResolvePaymentResult> {
+  // First: this endpoint is reachable by anyone, whatever page they are on.
+  if (!(await isAdminAuthenticated())) return refuse(NOT_AUTHENTICATED);
+  const request = resolutionSchema.safeParse(input);
+  if (!request.success) return refuse(INVALID_UPDATE);
+  const { orderId, result } = request.data;
+
+  try {
+    // Read only for its payment method, which never changes. The store checks the status under its lock.
+    const order = await orderStore.getOrder(orderId);
+    if (!order) return refuse(ORDER_NOT_FOUND);
+    const method = order.paymentMethod;
+    const { outcome } = await orderStore.resolvePendingPayment(
+      order.id,
+      {
+        id: randomUUID(),
+        method,
+        outcome: result,
+        transactionRef: generateTransactionRef(method),
+        processedAt: new Date().toISOString(),
+      },
+      STATUS_AFTER[result],
+    );
+    if (outcome === "not-found") return refuse(ORDER_NOT_FOUND);
+    if (outcome === "not-pending") return refuse(NOT_PENDING);
+    return { ok: true };
+  } catch (error) {
+    logFailure("resolvePaymentAction: the demo payment result could not be saved", error);
+    return refuse(RESOLUTION_NOT_SAVED);
   }
 }
 

@@ -28,7 +28,7 @@ export function OrderFilters({ values }: { values: OrderFilterValues }) {
       key={JSON.stringify(values)}
       className="grid gap-4 rounded-lg border border-line bg-surface-alt p-4 sm:grid-cols-2 lg:grid-cols-4"
     >
-      <Field id={`${id}-q`} label="Reference, name or email" errorId={`${id}-q-error`}>
+      <Field id={`${id}-q`} label="Reference, name, email or transaction ID" errorId={`${id}-q-error`}>
         <input {...field("q")} type="search" maxLength={200} autoComplete="off" className={control} />
       </Field>
       <Field id={`${id}-status`} label="Payment status" errorId={`${id}-status-error`}>

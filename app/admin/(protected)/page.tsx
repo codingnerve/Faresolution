@@ -47,10 +47,15 @@ export default async function AdminDashboardPage() {
           hint="Orders whose latest demo payment failed. Repeat failures count once; a successful retry takes the order out of this count."
         />
         <StatTile
-          label="Pending demo orders"
-          value={count.format(stats.pendingOrders)}
+          label="Pending demo payments"
+          value={count.format(stats.pendingPayments)}
           tone="warning"
-          hint="No demo payment has been attempted yet."
+          hint="Demo payments submitted and not yet confirmed. Open an order to confirm it or mark it as failed."
+        />
+        <StatTile
+          label="Demo orders awaiting payment"
+          value={count.format(stats.awaitingPaymentOrders)}
+          hint="No demo payment has been submitted yet."
         />
         <StatTile
           label="Total demo sales value"

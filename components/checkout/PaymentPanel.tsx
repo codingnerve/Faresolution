@@ -42,7 +42,7 @@ type PaymentPanelProps = {
 };
 
 /**
- * The demo payment screen for one order: the amount and two simulation
+ * The demo payment screen for one order: the amount and three simulation
  * controls. It has no input fields at all, so there is nowhere to type card,
  * bank or password details.
  */
@@ -98,6 +98,15 @@ export function PaymentPanel({ order, onSimulate, pending, exhausted = false }: 
               className={cn(wideButton, "mt-3 border-dashed text-danger")}
             >
               Simulate failed payment
+            </Button>
+            <Button
+              variant="secondary"
+              size="lg"
+              disabled={pending}
+              onClick={() => onSimulate("pending")}
+              className={cn(wideButton, "mt-3 border-dashed")}
+            >
+              Simulate pending payment
             </Button>
           </div>
         </>

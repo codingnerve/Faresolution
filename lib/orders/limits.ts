@@ -6,14 +6,26 @@
  * request reads the whole order file, so `lib/orders/store.ts` keeps it bounded.
  */
 import { MAX_ITEM_QUANTITY } from "./pricing";
+import type { PaymentStatus } from "./types";
 
 /** Most orders the demo store keeps; creating one beyond this drops an older one. */
 export const MAX_STORED_ORDERS = 500;
 
-/** Most simulated payments one order may record, successful or not. */
+/**
+ * Most simulated payments the customer can bring one order to, successful or not.
+ * The admin settling a pending one is not held to it, so an order can end with one more.
+ */
 export const MAX_PAYMENT_ATTEMPTS = 10;
 
 export const PAYMENT_LIMIT_MESSAGE = `This demo order has reached its limit of ${MAX_PAYMENT_ATTEMPTS} payment attempts. Please start a new order to try again.`;
+
+/**
+ * True once a payment has succeeded or is waiting to be confirmed: there is
+ * nothing more for the customer to pay, and no further attempt is recorded.
+ */
+export function isClosedToPayment(order: { paymentStatus: PaymentStatus }): boolean {
+  return order.paymentStatus === "demo_success" || order.paymentStatus === "demo_pending";
+}
 
 /** True when no further payment can be recorded against an unpaid order. */
 export function hasUsedAllPaymentAttempts(order: { paymentAttempts: readonly unknown[] }): boolean {

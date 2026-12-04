@@ -33,7 +33,7 @@ async function OrderRecord({ params }: Params) {
   const order = await orderStore.getOrder(orderId);
   if (!order) notFound();
   const payPath = `/checkout/pay/${order.id}`;
-  // Nothing to confirm until a payment has been simulated.
+  // Nothing to confirm until a payment has been submitted.
   if (order.paymentStatus === "pending") redirect(payPath);
   return (
     <>

@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "rea
 import { PaymentPanel } from "@/components/checkout/PaymentPanel";
 import { FormAlert, fixFieldsTitle } from "@/components/forms/fields";
 import { payOrderAction, type PayOrderResult } from "@/lib/orders/actions";
-import { hasUsedAllPaymentAttempts, PAYMENT_LIMIT_MESSAGE } from "@/lib/orders/limits";
+import { hasUsedAllPaymentAttempts, isClosedToPayment, PAYMENT_LIMIT_MESSAGE } from "@/lib/orders/limits";
 import type { Order, PaymentOutcome } from "@/lib/orders/types";
 
 const FAILED = "Payment failed (demo). Nothing was charged, and you can try again.";
@@ -14,19 +14,21 @@ const FAILED_LAST = `Payment failed (demo). Nothing was charged. ${PAYMENT_LIMIT
 const UNREACHABLE = "We couldn't reach the demo checkout. Check your connection and try again.";
 
 /** What the page does with the server's answer: move on, or say what happened and whether another try is left. */
-export function nextPaymentStep(result: PayOrderResult): { paidPath: string } | { error: string; exhausted: boolean } {
+export function nextPaymentStep(
+  result: PayOrderResult,
+): { confirmationPath: string } | { error: string; exhausted: boolean } {
   if (!result.ok) return { error: result.error, exhausted: result.error === PAYMENT_LIMIT_MESSAGE };
-  if (result.order.paymentStatus === "demo_success") return { paidPath: result.order.confirmationPath };
+  if (isClosedToPayment(result.order)) return { confirmationPath: result.order.confirmationPath };
   const exhausted = hasUsedAllPaymentAttempts(result.order);
   return { error: exhausted ? FAILED_LAST : FAILED, exhausted };
 }
 
-/** Runs the simulation for an unpaid order and moves on once the server says it succeeded. */
+/** Runs the simulation for an unpaid order and moves on once the server says it succeeded or is pending. */
 export function PaymentView({ order }: { order: Order }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  /** Where a just-paid order continues; set until the browser gets there. */
+  /** Where an order with a submitted payment continues; set until the browser gets there. */
   const [nextPath, setNextPath] = useState<string | null>(null);
   /** Learnt from an answer on this page; `order` only knows how things stood when it loaded. */
   const [usedUp, setUsedUp] = useState(false);
@@ -67,8 +69,8 @@ export function PaymentView({ order }: { order: Order }) {
         }
         // Someone who has already left this page is not pulled onward.
         if (!visible.current) return;
-        setNextPath(step.paidPath);
-        router.push(step.paidPath);
+        setNextPath(step.confirmationPath);
+        router.push(step.confirmationPath);
       } catch {
         setError(UNREACHABLE);
       } finally {

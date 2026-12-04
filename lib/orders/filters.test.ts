@@ -33,6 +33,10 @@ describe("parseOrderFilters", () => {
     expect(parsed.ignored).toEqual([]);
   });
 
+  it.each(["demo_success", "demo_failed", "demo_pending", "pending"])("filters by the payment status %s", (status) => {
+    expect(parseOrderFilters({ status })).toMatchObject({ filter: { paymentStatus: status }, ignored: [] });
+  });
+
   it("takes the first of a repeated parameter", () => {
     const parsed = parseOrderFilters({ q: ["alex", "jamie"], status: ["pending", "demo_success"], dateFrom: [] });
     expect(parsed.filter).toEqual({ query: "alex", paymentStatus: "pending" });

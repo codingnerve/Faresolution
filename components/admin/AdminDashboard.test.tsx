@@ -62,12 +62,11 @@ async function seed(
 ) {
   const { id } = await orderStore.createOrder(input(email, totalCents));
   for (const [index, outcome] of outcomes.entries()) {
-    const succeeded = outcome === "success";
     await orderStore.recordPaymentAttempt(
       id,
       { id: `${id}-${index}`, method: "paypal", outcome, transactionRef: "DEMO", processedAt: new Date().toISOString() },
-      succeeded ? "demo_success" : "demo_failed",
-      succeeded ? "processing" : "awaiting_payment",
+      ({ success: "demo_success", failure: "demo_failed", pending: "demo_pending" } as const)[outcome],
+      outcome === "success" ? "processing" : "awaiting_payment",
     );
   }
 }
@@ -89,14 +88,15 @@ describe("admin dashboard", () => {
     for (const read of reads) expect(read).not.toHaveBeenCalled();
   });
 
-  it("shows six zeroes before any order exists", async () => {
+  it("shows seven zeroes before any order exists", async () => {
     const { Page } = await load();
     expect(tiles(await render(Page))).toEqual({
       "Total demo orders": "0",
       "Total demo customers": "0",
       "Successful demo transactions": "0",
       "Failed demo orders": "0",
-      "Pending demo orders": "0",
+      "Demo orders awaiting payment": "0",
+      "Pending demo payments": "0",
       "Total demo sales value": "$0.00",
     });
   });
@@ -111,12 +111,14 @@ describe("admin dashboard", () => {
     await seed(orderStore, "c@example.com", 7_000);
     await seed(orderStore, "c@example.com", 8_000);
     await seed(orderStore, "d@example.com", 9_000);
+    await seed(orderStore, "d@example.com", 9_500, "pending");
     expect(tiles(await render(Page))).toEqual({
-      "Total demo orders": "6",
+      "Total demo orders": "7",
       "Total demo customers": "4",
       "Successful demo transactions": "2",
       "Failed demo orders": "1",
-      "Pending demo orders": "3",
+      "Demo orders awaiting payment": "3",
+      "Pending demo payments": "1",
       "Total demo sales value": "$1,235.55",
     });
   });

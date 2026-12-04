@@ -74,15 +74,15 @@ describe("nextPaymentStep", () => {
     });
   });
 
-  it("moves on after a success, even the last allowed one", () => {
-    expect(nextPaymentStep({ ok: true, order: order(MAX_PAYMENT_ATTEMPTS, "demo_success") })).toEqual({
-      paidPath: "/order-confirmation/order-1",
+  it.each(["demo_success", "demo_pending"] as const)("moves to the confirmation on %s, even on the last allowed attempt", (status) => {
+    expect(nextPaymentStep({ ok: true, order: order(MAX_PAYMENT_ATTEMPTS, status) })).toEqual({
+      confirmationPath: "/order-confirmation/order-1",
     });
   });
 });
 
 describe("pay page for an order with no attempts left", () => {
-  it("replaces both simulation controls with a way to start again", () => {
+  it("replaces every simulation control with a way to start again", () => {
     const panel = renderToStaticMarkup(<PaymentPanel order={order(MAX_PAYMENT_ATTEMPTS)} onSimulate={() => {}} pending={false} exhausted />);
     expect(panel).not.toContain("<button");
     expect(panel).not.toContain("Simulate");
@@ -101,7 +101,7 @@ describe("pay page for an order with no attempts left", () => {
   it("is unchanged while an attempt is left", () => {
     const view = html(renderToStaticMarkup(<PaymentView order={order(MAX_PAYMENT_ATTEMPTS - 1)} />));
     expect(view).not.toContain(PAYMENT_LIMIT_MESSAGE);
-    expect(view.match(/<button/g)).toHaveLength(2);
+    expect(view.match(/<button/g)).toHaveLength(3);
     expect(view).not.toContain("Start a new order");
   });
 });

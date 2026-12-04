@@ -82,6 +82,15 @@ export function ConfirmationDocument({ order, variant }: ConfirmationDocumentPro
         <p className="mt-3">
           <PaymentStatusBadge status={order.paymentStatus} className="h-auto min-h-6 py-1 text-sm whitespace-normal" />
         </p>
+        {order.paymentStatus === "demo_pending" && (
+          <div className="mt-4 break-inside-avoid rounded-md border border-line-strong bg-surface-alt p-4 text-sm">
+            <p className="font-semibold text-navy">Payment pending confirmation</p>
+            <p className="mt-1">
+              This test payment has been submitted and is not yet confirmed. Nothing has been charged.
+              {variant === "customer" && " Reload this page later to see the result."}
+            </p>
+          </div>
+        )}
         <dl className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 print:grid-cols-2">
           <Detail label="Order reference">{order.orderReference}</Detail>
           <Detail label="Demo transaction reference">{attempt?.transactionRef ?? "None yet"}</Detail>

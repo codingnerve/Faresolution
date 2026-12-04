@@ -47,11 +47,11 @@ npm run build
 ```
 /cart                       The cart, kept in this browser
 /checkout                   Contact and billing details, payment method
-/checkout/pay/[orderId]     Simulate a successful or failed payment
+/checkout/pay/[orderId]     Simulate a successful, failed or pending payment
 /order-confirmation/[id]    Printable record, marked as a test transaction
 /admin/login                Admin sign-in
 /admin                      Order stats
-/admin/orders[/orderId]     Search and filter orders; mark paid ones delivered
+/admin/orders[/orderId]     Search and filter orders; confirm or fail pending payments; mark paid ones delivered
 ```
 
 Placing an order saves the name, email address, phone number and billing
@@ -60,7 +60,8 @@ asks for card, bank or password details, PayPal and Razorpay are not contacted,
 and prices are demo prices worked out by `lib/orders/pricing.ts`, not vendor
 quotes. The coupon code `DEMO10` takes 10% off. The store keeps at most 500
 orders (the oldest unpaid ones are dropped first, then the oldest others) and
-one order takes at most 10 simulated payments.
+one order takes at most 10 simulated payments (the admin can still settle a
+pending one).
 
 To configure, copy `.env.example` to `.env.local` (gitignored) and fill it in:
 
@@ -69,7 +70,7 @@ To configure, copy `.env.example` to `.env.local` (gitignored) and fill it in:
 | `ADMIN_USERNAME` | Admin user name |
 | `ADMIN_PASSWORD` | Admin password |
 | `ADMIN_SESSION_SECRET` | Signs the session cookie; **at least 32 characters** |
-| `DEMO_PAYMENT_FORCE_OUTCOME` | Optional, for testing: `success` or `failure` overrides the outcome the payment page asks for |
+| `DEMO_PAYMENT_FORCE_OUTCOME` | Optional, for testing: `success`, `failure` or `pending` overrides the outcome the payment page asks for |
 | `ORDERS_DATA_DIR` | Optional: directory for `orders.json` (default `.data` under the directory the server is started from) |
 
 If any of the three admin variables is missing, or the secret is shorter than
@@ -305,7 +306,8 @@ and request-time comparison pages need a server.
   `lib/orders/limits.ts`). Creating one beyond that drops the oldest orders
   without a successful demo payment first, then the oldest successful ones, so
   a dropped order's links stop working and the admin totals cover only what is
-  kept. An order records at most 10 payments (`MAX_PAYMENT_ATTEMPTS`).
+  kept. An order takes at most 10 payments from the customer
+  (`MAX_PAYMENT_ATTEMPTS`); settling a pending one in the admin can add one more.
 - **No rate limit, no time-based deletion.** Anyone can create orders as fast
   as the server answers, which pushes older ones (waiting unpaid ones first) out
   of the store. Add a per-IP `limit_req` in nginx on `POST` requests. There is

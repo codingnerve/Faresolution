@@ -8,7 +8,12 @@ import type { ListOrdersFilter } from "@/lib/orders/store";
 import type { PaymentStatus } from "@/lib/orders/types";
 
 const MAX_QUERY_LENGTH = 200;
-const PAYMENT_STATUSES: readonly string[] = ["pending", "demo_success", "demo_failed"] satisfies PaymentStatus[];
+const PAYMENT_STATUSES: readonly string[] = [
+  "pending",
+  "demo_pending",
+  "demo_success",
+  "demo_failed",
+] satisfies PaymentStatus[];
 
 export interface OrderFilterValues {
   q: string;

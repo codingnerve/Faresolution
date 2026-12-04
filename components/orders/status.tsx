@@ -5,10 +5,12 @@ import { cn } from "@/lib/utils";
 
 export const METHOD_LABELS: Record<PaymentMethod, string> = { paypal: "PayPal (demo)", razorpay: "Razorpay (demo)" };
 
+/** In the order the admin's status filter offers them. */
 export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
-  pending: "Demo payment pending",
   demo_success: "Demo payment successful",
   demo_failed: "Demo payment failed",
+  demo_pending: "Demo payment pending",
+  pending: "Awaiting payment",
 };
 
 export const FULFILLMENT_LABELS: Record<FulfillmentStatus, string> = {
@@ -19,6 +21,7 @@ export const FULFILLMENT_LABELS: Record<FulfillmentStatus, string> = {
 
 const STATUS_STYLES: Record<PaymentStatus, { tone: BadgeTone; className?: string }> = {
   pending: { tone: "neutral" },
+  demo_pending: { tone: "neutral", className: "border-amber-ink/30 bg-amber-tint text-amber-ink" },
   demo_success: { tone: "success" },
   demo_failed: { tone: "neutral", className: "border-danger/30 bg-danger-tint text-danger" },
 };

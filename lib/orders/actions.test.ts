@@ -11,6 +11,7 @@ import { HONEYPOT_ERROR, HONEYPOT_FIELD } from "@/lib/validation";
 import type {
   createOrderAction as CreateOrderAction,
   payOrderAction as PayOrderAction,
+  resolvePaymentAction as ResolvePaymentAction,
   updateFulfillmentStatusAction as UpdateFulfillmentStatusAction,
 } from "./actions";
 
@@ -424,6 +425,7 @@ describe("order actions: what reaches the server log", () => {
     ["createOrderAction", () => post(REQUEST)],
     ["payOrderAction", () => pay({ orderId: "anything", requestedOutcome: "success" })],
     ["updateFulfillmentStatusAction", () => fulfil({ orderId: "anything", status: "delivered" })],
+    ["resolvePaymentAction", () => resolve({ orderId: "anything", result: "success" })],
   ])("%s quotes nothing from a corrupt order file", async (action, run) => {
     corrupt();
     const output = await logged(run);
@@ -437,6 +439,7 @@ describe("order actions: what reaches the server log", () => {
     ["createOrderAction", "createOrder", () => post(REQUEST)],
     ["payOrderAction", "getOrder", () => pay({ orderId: "anything", requestedOutcome: "success" })],
     ["updateFulfillmentStatusAction", "updatePaidOrderFulfillment", () => fulfil({ orderId: "anything", status: "delivered" })],
+    ["resolvePaymentAction", "getOrder", () => resolve({ orderId: "anything", result: "success" })],
   ] as const)("%s logs only the name and code of whatever the store throws", async (action, method, run) => {
     await import("./actions");
     const { orderStore } = await import("./store");
@@ -625,6 +628,196 @@ describe("updateFulfillmentStatusAction", () => {
       ok: false,
       error: expect.stringMatching(/\S/),
     });
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+});
+
+/** An order whose demo payment was submitted and is waiting to be confirmed. */
+async function waitingOrderId(): Promise<string> {
+  const orderId = await pendingOrderId();
+  const waiting = await pay({ orderId, requestedOutcome: "pending" });
+  if (!waiting.ok) throw new Error("setup failed");
+  return orderId;
+}
+
+/** Calls the resolve action the way a hand-written POST could: with anything at all. */
+async function resolve(input: unknown) {
+  const { resolvePaymentAction } = await import("./actions");
+  return resolvePaymentAction(input as Parameters<typeof ResolvePaymentAction>[0]);
+}
+
+describe("payOrderAction: a pending payment", () => {
+  it("records it with a mock transaction reference and does not start fulfillment", async () => {
+    const orderId = await pendingOrderId();
+    const result = await pay({ orderId, requestedOutcome: "pending" });
+    expect(result).toMatchObject({ ok: true, order: { paymentStatus: "demo_pending", fulfillmentStatus: "awaiting_payment" } });
+    expect(storedOrders()[0].paymentAttempts).toEqual([
+      expect.objectContaining({ outcome: "pending", transactionRef: expect.stringMatching(/^DEMO-RAZORPAY-[0-9a-f]{12}$/) }),
+    ]);
+  });
+
+  it.each(["success", "failure", "pending"] as const)("cannot be paid again by the customer (%s)", async (requestedOutcome) => {
+    const orderId = await waitingOrderId();
+    const before = readFileSync(ordersFile(), "utf8");
+    const result = await pay({ orderId, requestedOutcome });
+    expect(result).toMatchObject({ ok: true, order: { paymentStatus: "demo_pending", customer: { name: "", email: "" } } });
+    expect(readFileSync(ordersFile(), "utf8")).toBe(before);
+  });
+
+  it("records one attempt when payments arrive together and the first is pending", async () => {
+    const orderId = await pendingOrderId();
+    const results = await Promise.all(Array.from({ length: 6 }, () => pay({ orderId, requestedOutcome: "pending" })));
+    expect(storedOrders()[0].paymentAttempts).toHaveLength(1);
+    for (const result of results) expect(result).toMatchObject({ ok: true, order: { paymentStatus: "demo_pending" } });
+  });
+
+  it("can be forced by the environment", async () => {
+    const orderId = await pendingOrderId();
+    process.env.DEMO_PAYMENT_FORCE_OUTCOME = "pending";
+    try {
+      expect(await pay({ orderId, requestedOutcome: "success" })).toMatchObject({ ok: true, order: { paymentStatus: "demo_pending" } });
+    } finally {
+      delete process.env.DEMO_PAYMENT_FORCE_OUTCOME;
+    }
+  });
+
+  it("leaves fulfillment closed to the admin until it is resolved", async () => {
+    const orderId = await waitingOrderId();
+    expect(await fulfil({ orderId, status: "delivered" })).toEqual({ ok: false, error: expect.stringMatching(/payment/i) });
+    expect(storedOrders()[0].fulfillmentStatus).toBe("awaiting_payment");
+  });
+});
+
+describe("resolvePaymentAction", () => {
+  it.each([
+    ["success", "demo_success", "processing"],
+    ["failure", "demo_failed", "awaiting_payment"],
+  ] as const)("resolves a pending order as %s with a new mock transaction reference", async (result, paymentStatus, fulfillmentStatus) => {
+    const orderId = await waitingOrderId();
+    expect(await resolve({ orderId, result })).toEqual({ ok: true });
+    const [order] = storedOrders();
+    expect(order).toMatchObject({ paymentStatus, fulfillmentStatus });
+    expect(order.paymentAttempts.map((attempt) => attempt.outcome)).toEqual(["pending", result]);
+    const [first, second] = order.paymentAttempts;
+    expect(second).toEqual({
+      id: expect.stringMatching(/\S/),
+      method: "razorpay",
+      outcome: result,
+      transactionRef: expect.stringMatching(/^DEMO-RAZORPAY-[0-9a-f]{12}$/),
+      processedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+    });
+    expect(second.transactionRef).not.toBe(first.transactionRef);
+    expect(second.id).not.toBe(first.id);
+  });
+
+  it("is not overridden by a forced payment outcome", async () => {
+    const orderId = await waitingOrderId();
+    process.env.DEMO_PAYMENT_FORCE_OUTCOME = "pending";
+    try {
+      expect(await resolve({ orderId, result: "success" })).toEqual({ ok: true });
+      expect(storedOrders()[0].paymentStatus).toBe("demo_success");
+    } finally {
+      delete process.env.DEMO_PAYMENT_FORCE_OUTCOME;
+    }
+  });
+
+  it("lets the customer try again after the admin fails a pending payment", async () => {
+    const orderId = await waitingOrderId();
+    await resolve({ orderId, result: "failure" });
+    expect(await pay({ orderId, requestedOutcome: "success" })).toMatchObject({ ok: true, order: { paymentStatus: "demo_success" } });
+    expect(storedOrders()[0].paymentAttempts).toHaveLength(3);
+  });
+
+  it("is not blocked by the customer's attempt limit", async () => {
+    const orderId = await pendingOrderId();
+    for (let i = 1; i < MAX_PAYMENT_ATTEMPTS; i += 1) await pay({ orderId, requestedOutcome: "failure" });
+    await pay({ orderId, requestedOutcome: "pending" });
+    expect(await resolve({ orderId, result: "success" })).toEqual({ ok: true });
+    expect(storedOrders()[0].paymentAttempts).toHaveLength(MAX_PAYMENT_ATTEMPTS + 1);
+  });
+
+  it("resolves exactly once when requests arrive together", async () => {
+    const orderId = await waitingOrderId();
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, i) => resolve({ orderId, result: i % 2 ? "failure" : "success" })),
+    );
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    for (const result of results.filter((r) => !r.ok)) {
+      expect(result).toEqual({ ok: false, error: expect.stringMatching(/pending/i) });
+    }
+    const [order] = storedOrders();
+    expect(order.paymentAttempts).toHaveLength(2);
+    const winner = order.paymentAttempts[1].outcome;
+    expect(order.paymentStatus).toBe(winner === "success" ? "demo_success" : "demo_failed");
+  });
+
+  it.each([
+    ["awaiting payment", pendingOrderId],
+    ["successful", paidOrderId],
+  ] as const)("refuses an order that is %s", async (_label, make) => {
+    const orderId = await make();
+    const before = readFileSync(ordersFile(), "utf8");
+    expect(await resolve({ orderId, result: "failure" })).toEqual({ ok: false, error: expect.stringMatching(/pending/i) });
+    expect(readFileSync(ordersFile(), "utf8")).toBe(before);
+  });
+
+  it("refuses a failed order", async () => {
+    const orderId = await pendingOrderId();
+    await pay({ orderId, requestedOutcome: "failure" });
+    expect(await resolve({ orderId, result: "success" })).toEqual({ ok: false, error: expect.stringMatching(/pending/i) });
+    expect(storedOrders()[0].paymentStatus).toBe("demo_failed");
+  });
+
+  it("returns ok: false for an unknown order id", async () => {
+    expect(await resolve({ orderId: "not-a-real-id", result: "success" })).toEqual({ ok: false, error: "Order not found." });
+  });
+
+  it("rejects a caller who is not signed in, without touching the order", async () => {
+    const orderId = await waitingOrderId();
+    const before = readFileSync(ordersFile(), "utf8");
+    await import("./actions");
+    await signOutOnce();
+    expect(await resolve({ orderId, result: "success" })).toEqual({ ok: false, error: "Not authenticated." });
+    expect(readFileSync(ordersFile(), "utf8")).toBe(before);
+  });
+
+  it("checks the session before it looks at the input or the store", async () => {
+    writeFileSync(ordersFile(), "not json");
+    for (const input of [undefined, { orderId: "anything", result: "success" }]) {
+      await import("./actions");
+      await signOutOnce();
+      expect(await resolve(input)).toEqual({ ok: false, error: "Not authenticated." });
+    }
+  });
+
+  const cases: [string, (orderId: string) => unknown][] = [
+    ["no argument", () => undefined],
+    ["null", () => null],
+    ["a string", (orderId) => orderId],
+    ["an array", (orderId) => [orderId, "success"]],
+    ["an empty object", () => ({})],
+    ["no order id", () => ({ result: "success" })],
+    ["an array order id", (orderId) => ({ orderId: [orderId], result: "success" })],
+    ["an enormous order id", () => ({ orderId: "x".repeat(10_000), result: "success" })],
+    ["no result", (orderId) => ({ orderId })],
+    ["a pending result", (orderId) => ({ orderId, result: "pending" })],
+    ["a stored status as the result", (orderId) => ({ orderId, result: "demo_success" })],
+    ["a differently cased result", (orderId) => ({ orderId, result: "SUCCESS" })],
+    ["an object result", (orderId) => ({ orderId, result: { toString: "success" } })],
+  ];
+
+  it.each(cases)("refuses %s and writes nothing", async (_label, input) => {
+    const orderId = await waitingOrderId();
+    const before = readFileSync(ordersFile(), "utf8");
+    expect(await resolve(input(orderId))).toEqual({ ok: false, error: expect.stringMatching(/\S/) });
+    expect(readFileSync(ordersFile(), "utf8")).toBe(before);
+  });
+
+  it("returns an error instead of throwing when the order cannot be read", async () => {
+    writeFileSync(ordersFile(), "not json");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await resolve({ orderId: "anything", result: "success" })).toEqual({ ok: false, error: expect.stringMatching(/\S/) });
     expect(log).toHaveBeenCalled();
     log.mockRestore();
   });

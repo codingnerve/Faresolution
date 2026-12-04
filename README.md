@@ -2,18 +2,24 @@
 
 Faresolution is a business software discovery and comparison site: a directory
 of products by category and industry, side-by-side comparisons, alternatives,
-buying guides and research. This repository is the **static showcase build**:
-the public site running on typed demonstration data inside a single Next.js
-app. There is no backend, no accounts and no review collection yet. Every
-product has no rating and no reviews, prices are shown only where the data
-states one (none do today), and the site says so wherever it matters
+buying guides and research. This repository is the **showcase build**: the
+public site running on typed demonstration data inside a single Next.js app.
+The catalogue is static demo data. On top of it there is a **demo checkout**
+(cart, checkout, simulated payment, confirmation) and a password-protected
+**demo admin** for looking at those test orders, backed by a JSON file on the
+server's disk. It is not a payment processor or a database: no money moves and
+nothing is delivered. There are no visitor or vendor accounts and no review
+collection yet. Every product has no rating and no reviews, prices are shown
+only where the data states one, and the site says so wherever it matters
 ("No reviews yet", "Not verified", "See vendor site", and a demonstration-data
 notice).
 
 ## Quick start
 
 Requirements: Node.js 20.9 or later (Next.js 16 minimum; developed on Node 22)
-and npm. No database, services or environment variables are needed.
+and npm. No database or external services are needed. The public site and the
+demo checkout run with no environment variables; the demo admin needs three
+(see [Demo checkout and admin](#demo-checkout-and-admin)).
 
 ```bash
 npm install
@@ -36,6 +42,44 @@ npm test             # vitest run (unit, integrity and rendering tests)
 npm run build
 ```
 
+## Demo checkout and admin
+
+```
+/cart                       The cart, kept in this browser
+/checkout                   Contact and billing details, payment method
+/checkout/pay/[orderId]     Simulate a successful or failed payment
+/order-confirmation/[id]    Printable record, marked as a test transaction
+/admin/login                Admin sign-in
+/admin                      Order stats
+/admin/orders[/orderId]     Search and filter orders; mark paid ones delivered
+```
+
+Placing an order saves the name, email address, phone number and billing
+address on the server in `.data/orders.json` (gitignored). The checkout never
+asks for card, bank or password details, PayPal and Razorpay are not contacted,
+and prices are demo prices worked out by `lib/orders/pricing.ts`, not vendor
+quotes. The coupon code `DEMO10` takes 10% off.
+
+To configure, copy `.env.example` to `.env.local` (gitignored) and fill it in:
+
+| Variable | Purpose |
+| -------- | ------- |
+| `ADMIN_USERNAME` | Admin user name |
+| `ADMIN_PASSWORD` | Admin password |
+| `ADMIN_SESSION_SECRET` | Signs the session cookie; **at least 32 characters** |
+| `DEMO_PAYMENT_FORCE_OUTCOME` | Optional, for testing: `success` or `failure` overrides the outcome the payment page asks for |
+| `ORDERS_DATA_DIR` | Optional: directory for `orders.json` (default `.data` under the directory the server is started from) |
+
+If any of the three admin variables is missing, or the secret is shorter than
+32 characters, admin login refuses ("Admin login is not configured."). Without
+a usable secret no existing session is accepted either. There are no default
+credentials. Next.js expands `$` in
+`.env` files, so write a literal dollar sign as `\$`.
+
+The order store assumes a **single Node process** (no pm2 cluster mode): it is
+one JSON file guarded by an in-process lock. Before putting it on a server,
+read [Running the demo checkout on a server](#running-the-demo-checkout-on-a-server).
+
 ### Route smoke test
 
 `scripts/smoke.mjs` requests paths from a running server and fails unless each
@@ -43,7 +87,7 @@ answers with the expected status and, for 200s, contains an `<h1`.
 
 ```bash
 npx next start -p 3100                         # in another terminal
-node scripts/smoke.mjs / /software /compare    # given paths
+node scripts/smoke.mjs / /software /compare /cart   # given paths
 node scripts/smoke.mjs --sitemap               # every URL in /sitemap.xml
 node scripts/smoke.mjs --expect 404 /products/nope /compare/a-vs-a
 node scripts/smoke.mjs --base https://example.com --sitemap
@@ -81,7 +125,10 @@ app/                  Routes (App Router). Pages are server components.
   vendors/            Vendor programme pages (plans, register interest, claim
                       a listing, resources, success stories)
   saved/              Products saved in this browser
-  about/ contact/ privacy/ terms/
+  cart/ checkout/ order-confirmation/
+                      Demo cart, checkout, simulated payment and order record
+  admin/              Demo admin: sign-in, order stats, order list and detail
+  about/ contact/ privacy/ terms/ refund-policy/
   design/             Internal component reference (development only)
   sitemap.ts robots.ts not-found.tsx error.tsx layout.tsx
 components/           UI by area (layout, directory, product, compare,
@@ -97,6 +144,9 @@ lib/
   storage.ts submissions.ts validation.ts
                       localStorage lists that never throw, local form
                       submissions, zod schemas
+  cart/ orders/ payments/ admin/
+                      Browser cart, demo order store and Server Actions,
+                      payment simulator, admin session and sign-in
 proxy.ts              Real 404s and canonical redirects (see below)
 scripts/smoke.mjs     Route smoke test
 ```
@@ -144,10 +194,10 @@ use the `%s | Faresolution` template and stay within 60 characters; long
 category, industry and article titles have a short `seoTitle`. `app/sitemap.ts`
 and `app/robots.ts` are fed by `lib/sitemap.ts`, which lists only indexable
 pages: no noindex pages (empty review and screenshot tabs, comparisons that are
-not editor picks, review drafts, `/saved`, and `/software/top-rated`,
-`/reviews/latest` and `/reviews/helpful` until reviews open). JSON-LD comes from
-`lib/jsonld.ts`, with no `aggregateRating` unless a rating is backed by reviews
-and no `offers` unless a price is known.
+not editor picks, review drafts, `/saved`, the cart, checkout, order and admin
+pages, and `/software/top-rated`, `/reviews/latest` and `/reviews/helpful` until
+reviews open). JSON-LD comes from `lib/jsonld.ts`, with no `aggregateRating`
+unless a rating is backed by reviews and no `offers` unless a price is known.
 
 ## Honesty rules the code enforces
 
@@ -155,9 +205,9 @@ These are checked by tests, mainly `lib/data/integrity.test.ts`, plus the
 component, JSON-LD and sitemap tests:
 
 - Every product has `rating: null`, `reviewCount: 0` and `verified: false`;
-  every `startingPrice` and plan price is `null`. The rating component shows
-  stars only for a positive rating backed by at least one review, otherwise
-  "No reviews yet".
+  a price is stored only with the date it was checked and the vendor page it
+  came from. The rating component shows stars only for a positive rating backed
+  by at least one review, otherwise "No reviews yet".
 - Unknown facts render as "Not verified", never `null`, `NaN`, `undefined` or
   `0.0`. Prices without data link to the vendor's site.
 - No testimonials, no invented review counts, no placeholder (lorem) text.
@@ -171,21 +221,25 @@ component, JSON-LD and sitemap tests:
   storage (otherwise "not saved"). All five share the same honeypot field.
 - No emoji icons (lucide-react only), no copied brand logos (generated
   monograms from the product name and brand colour), no buttons for features
-  that do not exist. Sign-in, accounts and dashboards are not built and not
-  linked.
+  that do not exist. Visitor and vendor sign-in, accounts and dashboards are not
+  built and not linked; the demo admin is not linked from the public site.
+- The cart, checkout, payment and order pages say they are a test, and the
+  privacy, terms and about pages say what the checkout saves on the server
+  (`components/company/demo-checkout-copy.test.tsx`).
 
 ## What is deferred
 
 Not part of this build: the monorepo layout (`apps/web`, `apps/api`,
 `packages/*`); a NestJS API with product and category endpoints; PostgreSQL
 with Prisma; authentication, customer accounts and real vendor registration;
-the vendor dashboard; the admin dashboard with product and review moderation
-and a CMS; review submission, verification and moderation, and ratings
-computed from reviews; Meilisearch, Redis and BullMQ jobs; Cloudflare R2 media
-storage; Resend email; advertising (sponsored placements), lead capture and
-vendor subscriptions and payments; and the phase 8 work (end-to-end testing,
-security hardening, performance, production deployment). Saved items, the
-compare selection and form entries live in localStorage only.
+the vendor dashboard; an admin dashboard with product and review moderation
+and a CMS (the demo admin only handles test orders); review submission,
+verification and moderation, and ratings computed from reviews; Meilisearch,
+Redis and BullMQ jobs; Cloudflare R2 media storage; Resend email; advertising (sponsored placements), lead capture and
+vendor subscriptions and real payments; and the phase 8 work (end-to-end
+testing, security hardening, performance, production deployment). Saved items,
+the compare selection, the cart, the applied coupon and form entries live in
+localStorage; only demo orders are stored on the server.
 
 ### Roadmap
 
@@ -213,13 +267,16 @@ JSON-LD). The master prompt remains the reference for each phase's scope.
 ### Vercel
 
 Import the repository in Vercel; it detects Next.js and runs `npm run build`.
-No environment variables are needed. The build prerenders every product,
+The build needs no environment variables. It prerenders every product,
 category, industry, article and editor-picked comparison; `proxy.ts` runs as
-the routing proxy (middleware) for the dynamic routes.
+the routing proxy (middleware) for the dynamic routes. The demo checkout and
+admin are **not suited to Vercel** or other serverless hosts: the order store
+needs a persistent, writable local disk and a single long-running process.
 
 ### Self-hosting
 
-Any host that runs Node.js 20.9+ can serve the site with the full feature set:
+Any host that runs Node.js 20.9+ with a persistent disk can serve the site with
+the full feature set:
 
 ```bash
 npm ci
@@ -230,11 +287,54 @@ npm run start        # listens on port 3000; npm run start -- -p 8080 to change 
 A static export (`output: "export"`) is not an option: the proxy, redirects
 and request-time comparison pages need a server.
 
+### Running the demo checkout on a server
+
+- **One process.** Run a single `next start`: no pm2 cluster mode and no second
+  instance on the same data directory. The write lock and the failed-login
+  count are held in memory.
+- **Order data.** Orders are in `orders.json` in `ORDERS_DATA_DIR`, or in `.data`
+  under the directory the server is started from. Set `ORDERS_DATA_DIR` to a
+  directory that survives redeploys and that only the app's user can read. The
+  file is plain, unencrypted JSON holding **personal data** (names, email
+  addresses, phone numbers, billing addresses). It grows without bound: there is
+  **no deletion path** and **no rate limit** on creating orders or on payment
+  attempts. To remove someone's details, stop the server, edit the file and
+  start it again; check backups and any leftover `orders.json.*.tmp` files too.
+- **Order links are secrets.** Anyone with an order's payment or confirmation
+  URL can reach the customer's name, email address and billing address, and
+  those URLs appear in access logs.
+- **HTTPS is required in production.** The admin cookie is marked `Secure`
+  under `next start`, so a browser will not keep it over plain HTTP (browsers
+  commonly make an exception for `localhost`).
+- **Reverse proxy.** Pass the public host through (`Host` or `X-Forwarded-Host`):
+  Next.js refuses Server Actions (checkout, payment, sign-in) whose `Origin`
+  does not match it.
+- **Password.** Use a long random `ADMIN_PASSWORD`; its strength is not
+  enforced.
+- **Sessions** last 8 hours and are not tracked on the server. Logging out
+  removes the cookie from that browser only, so a copied cookie keeps working
+  until it expires. To revoke every session, change `ADMIN_SESSION_SECRET` and
+  restart (changing the password alone does not).
+- **Login throttle.** After 5 failed sign-ins in 15 minutes every sign-in is
+  refused until old failures age out (a restart also clears it). The count is
+  global, so anyone can lock the admin out. Add a per-IP `limit_req` in nginx
+  on `POST /admin/login`, and do not rely on that path alone: Next.js also
+  runs the sign-in action when it is posted to other paths, so limit `POST`
+  requests generally. A rate limit slows attempts but does not rule out a
+  lockout, since five are enough.
+- **Access logs.** Admin order search puts the search text, often an email
+  address, in the URL (`/admin/orders?q=...`). Turn off access logging for
+  `/admin`, or strip query strings from it. The same URL is also sent as the
+  `Referer` of requests made from that page, so keep it out of logged referrers
+  too, for example with a `Referrer-Policy: strict-origin` response header on
+  `/admin`.
+
 ### Environment variables
 
-None are required yet. The canonical site origin (`https://faresolution.com`)
-is a constant, `SITE_URL` in `lib/utils.ts`. Planned for later phases, none of
-them read by this build:
+See [Demo checkout and admin](#demo-checkout-and-admin) and `.env.example`; they
+are read by the running server, not baked into the build. The canonical site
+origin (`https://faresolution.com`) is a constant, `SITE_URL` in
+`lib/utils.ts`. Planned for later phases, none of them read by this build:
 
 - `NEXT_PUBLIC_SITE_URL` (canonical origin per environment)
 - `API_URL` (NestJS API base URL)
@@ -242,7 +342,7 @@ them read by this build:
 - `REDIS_URL`, `MEILISEARCH_HOST` and `MEILISEARCH_API_KEY`
 - `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET`
 - `RESEND_API_KEY`
-- Auth and payment provider keys, once those are chosen
+- Customer auth and real payment provider keys, once those are chosen
 
 ## Known follow-ups
 
@@ -256,7 +356,10 @@ them read by this build:
 - Comparisons of three or four products scroll sideways inside the table at
   320px; the page itself does not scroll.
 - The legal pages (`/privacy`, `/terms`) have marked placeholders for the
-  operator's legal name, address, hosting details and contacts.
+  operator's legal name, address, hosting details and contacts, and for the
+  retention period and legal basis of demo orders.
+- Demo orders have no deletion tool, retention limit or rate limit (see
+  [Running the demo checkout on a server](#running-the-demo-checkout-on-a-server)).
 - The product profile's "at a glance" aside is not sticky: it is taller than
   a typical laptop viewport minus the header and tab bar, so a sticky aside
   would hide its end until the bottom of the page.

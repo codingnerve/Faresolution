@@ -61,7 +61,7 @@ describe("AdminShell", () => {
 
   it("keeps its chrome out of print and leaves the page unwrapped after it", () => {
     const html = shell();
-    expect(html).toMatch(/^<div class="[^"]*print:hidden[^"]*">/);
+    expect(html).toMatch(/^<div [^>]*class="[^"]*print:hidden[^"]*">/);
     // A sibling of the chrome: a printable record must stay a direct child of <main>.
     // (React appends its form-replay script after it.)
     expect(html).toMatch(/<\/div><p id="page">Page body<\/p>(<script>[\s\S]*<\/script>)?$/);

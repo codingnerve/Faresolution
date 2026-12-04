@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AdminLoginForm } from "@/components/admin/AdminLoginForm";
+import { ReloadAfterAdmin } from "@/components/admin/ReloadAfterAdmin";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { Container } from "@/components/ui/Container";
 import { buildMetadata } from "@/lib/seo";
@@ -16,6 +17,7 @@ export const metadata: Metadata = {
 export default function AdminLoginPage() {
   return (
     <>
+      <ReloadAfterAdmin />
       <header className="border-b border-line bg-surface-alt">
         <Container width="narrow" className="py-8 sm:py-12">
           <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: title }]} />

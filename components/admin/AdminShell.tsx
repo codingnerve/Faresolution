@@ -15,7 +15,8 @@ import { adminLogoutAction } from "@/lib/admin/actions";
 export function AdminShell({ children }: { children: ReactNode }) {
   return (
     <>
-      <div className="border-b border-line bg-surface-alt print:hidden">
+      {/* The mark is how the sign-in page knows an admin page was left in the document (ReloadAfterAdmin). */}
+      <div data-admin-chrome="" className="border-b border-line bg-surface-alt print:hidden">
         <Container className="py-3">
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
             <p className="text-sm font-semibold text-navy">Faresolution Admin (Demo)</p>

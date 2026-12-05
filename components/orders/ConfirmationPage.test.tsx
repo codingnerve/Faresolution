@@ -184,6 +184,11 @@ describe("ConfirmationDocument", () => {
     expect(words).not.toMatch(/deliver|24 hours|will be sent/i);
   });
 
+  it("keeps the on-screen reload instruction off the printout", () => {
+    expect(document(PENDING)).toMatch(/<span class="print:hidden"> ?Reload this page later to see the result\.<\/span>/);
+    expect(document(PENDING, "admin")).not.toContain("Reload this page");
+  });
+
   it.each([{}, FAILED, { paymentStatus: "pending" as const, paymentAttempts: [] }])(
     "says nothing about confirmation for any other status",
     (patch) => {

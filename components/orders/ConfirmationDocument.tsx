@@ -88,7 +88,7 @@ export function ConfirmationDocument({ order, variant }: ConfirmationDocumentPro
             <p className="font-semibold text-navy">Payment pending confirmation</p>
             <p className="mt-1">
               This test payment has been submitted and is not yet confirmed. Nothing has been charged.
-              {variant === "customer" && " Reload this page later to see the result."}
+              {variant === "customer" && <span className="print:hidden"> Reload this page later to see the result.</span>}
             </p>
           </div>
         )}

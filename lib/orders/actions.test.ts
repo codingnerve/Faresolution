@@ -7,7 +7,7 @@ import { getProduct } from "@/lib/data";
 import { MAX_ORDER_LINES, MAX_PAYMENT_ATTEMPTS, PAYMENT_LIMIT_MESSAGE } from "@/lib/orders/limits";
 import { computeOrderTotals, demoUnitPriceCents } from "@/lib/orders/pricing";
 import type { Order } from "@/lib/orders/types";
-import { HONEYPOT_ERROR, HONEYPOT_FIELD } from "@/lib/validation";
+import { CARD_NUMBER_ERROR, HONEYPOT_ERROR, HONEYPOT_FIELD } from "@/lib/validation";
 import type {
   createOrderAction as CreateOrderAction,
   payOrderAction as PayOrderAction,
@@ -223,6 +223,25 @@ describe("createOrderAction: hostile input", () => {
     expect(result).toEqual({ ok: false, error: HONEYPOT_ERROR });
     expect(storedOrders()).toEqual([]);
   });
+
+  it.each(["name", "email", "phone", "line1", "line2", "city", "state", "postalCode", "country"])(
+    "refuses a card number in the customer's %s, storing, logging and echoing nothing of it",
+    async (field) => {
+      const logs = (["log", "info", "warn", "error", "debug"] as const).map((level) =>
+        vi.spyOn(console, level).mockImplementation(() => {}),
+      );
+      const card = "4242 4242 4242 4242";
+      const customer = ["name", "email", "phone"].includes(field)
+        ? { ...CUSTOMER, [field]: card }
+        : { ...CUSTOMER, billingAddress: { ...CUSTOMER.billingAddress, [field]: card } };
+      const result = await post({ ...REQUEST, customer });
+      const logged = logs.flatMap((log) => log.mock.calls);
+      logs.forEach((log) => log.mockRestore());
+      expect(result).toEqual({ ok: false, error: CARD_NUMBER_ERROR });
+      expect(logged).toEqual([]);
+      expect(existsSync(ordersFile())).toBe(false);
+    },
+  );
 
   it("returns an error instead of throwing when the order cannot be saved", async () => {
     // A file where the data directory should be: every write fails.

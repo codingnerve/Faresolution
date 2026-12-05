@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PLAN_IDS } from "@/lib/data/content/plans";
 import {
+  CARD_NUMBER_ERROR,
   checkoutSchema,
   claimSchema,
   COMPANY_SIZE_VALUES,
@@ -444,6 +445,59 @@ describe("checkoutSchema", () => {
       billingAddress: { ...VALID.billingAddress, cvv: "123" },
     });
     expect(result.data).toEqual(VALID);
+  });
+  const CARD = "4242 4242 4242 4242";
+  const withField = (path: string, value: string) =>
+    path.startsWith("billingAddress.")
+      ? { ...VALID, billingAddress: { ...VALID.billingAddress, [path.slice("billingAddress.".length)]: value } }
+      : { ...VALID, [path]: value };
+  const FIELDS = [
+    "name",
+    "email",
+    "phone",
+    "billingAddress.line1",
+    "billingAddress.line2",
+    "billingAddress.city",
+    "billingAddress.state",
+    "billingAddress.postalCode",
+    "billingAddress.country",
+  ];
+
+  it.each(FIELDS)("refuses a card number in %s, with only that message and without echoing it", (path) => {
+    for (const value of [CARD, "4242424242424242", `${"x".repeat(150)} ${CARD}`]) {
+      const result = checkoutSchema.safeParse(withField(path, value));
+      expect(result.error?.issues.map((issue) => [issue.path.join("."), issue.message])).toEqual([
+        [path, CARD_NUMBER_ERROR],
+      ]);
+      expect(JSON.stringify(result.error?.issues)).not.toContain("4242");
+    }
+  });
+  it("tells the visitor it looks like a card number and never to enter a real card", () => {
+    expect(CARD_NUMBER_ERROR).toMatch(/looks like a card number/i);
+    expect(CARD_NUMBER_ERROR).toMatch(/never enter a real card/i);
+  });
+  it.each([
+    ["phone", "+91 90000 00000"],
+    ["phone", "+1 555 0100 0100"],
+    ["billingAddress.postalCode", "12345-6789"],
+    ["billingAddress.postalCode", "110001"],
+    ["billingAddress.line1", "Plot No. 45-46, Sector 18, Phase 2"],
+    ["email", "jamie.1984@example.com"],
+  ])("still accepts an ordinary %s: %s", (path, value) => {
+    expect(checkoutSchema.safeParse(withField(path, value)).success).toBe(true);
+  });
+  it("keeps each field's own message for a missing value", () => {
+    const result = checkoutSchema.safeParse({ billingAddress: {} });
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+      "Enter your name.",
+      "Enter your email address.",
+      "Enter your phone number.",
+      "Enter your street address.",
+      "Enter your city.",
+      "Enter your state or region.",
+      "Enter your postal code.",
+      "Enter your country.",
+    ]);
   });
   it("rejects a filled honeypot, and reports it as the only problem", () => {
     const result = checkoutSchema.safeParse({ ...VALID, [HONEYPOT_FIELD]: "bot" });

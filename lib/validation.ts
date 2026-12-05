@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { PLAN_IDS, type PlanId } from "@/lib/data/content/plans";
 import type { CompanySize } from "@/lib/data/types";
+import { containsCardNumber } from "@/lib/payments/card-number";
 
 /** RFC 5321 caps a forward path at 254 characters. */
 const MAX_EMAIL_LENGTH = 254;
@@ -248,35 +249,58 @@ export type VendorInterestValues = z.output<typeof vendorInterestSchema>;
 
 // --- Demo checkout --------------------------------------------------------------------
 
+/** Shown when a checkout field holds what looks like a card number. Never quotes the value. */
+export const CARD_NUMBER_ERROR = "This looks like a card number. Remove it, and never enter a real card here.";
+
+/**
+ * Wraps a checkout field so that a card number is refused before any other rule
+ * runs: the value is then reported with that message alone. `missing` is shown
+ * when there is no text at all.
+ */
+function refusingCardNumbers<Output>(missing: string, field: z.ZodType<Output, string>) {
+  return z
+    .string({ error: missing })
+    .refine((value) => !containsCardNumber(value), { error: CARD_NUMBER_ERROR, abort: true })
+    .pipe(field);
+}
+
+/** A required checkout text field. */
+function checkoutText(label: string, min: number, max: number) {
+  return refusingCardNumbers(`Enter ${label}.`, textField(label, min, max));
+}
+
 /** An optional second address line; blank means none. */
-const optionalAddressLine = z
-  .string()
-  .trim()
-  .max(120, { error: "The second address line must be at most 120 characters." })
-  .transform((value) => (value === "" ? undefined : value))
-  .optional();
+const optionalAddressLine = refusingCardNumbers(
+  "Enter the second address line as text.",
+  z
+    .string()
+    .trim()
+    .max(120, { error: "The second address line must be at most 120 characters." })
+    .transform((value) => (value === "" ? undefined : value)),
+).optional();
 
 export const addressSchema = z.object(
   {
-    line1: textField("your street address", 3, 120),
+    line1: checkoutText("your street address", 3, 120),
     line2: optionalAddressLine,
-    city: textField("your city", 2, 80),
-    state: textField("your state or region", 2, 80),
-    postalCode: textField("your postal code", 2, 20),
-    country: textField("your country", 2, 60),
+    city: checkoutText("your city", 2, 80),
+    state: checkoutText("your state or region", 2, 80),
+    postalCode: checkoutText("your postal code", 2, 20),
+    country: checkoutText("your country", 2, 60),
   },
   { error: "Enter your billing address." },
 );
 
 /**
  * Who a demo order is for. No payment details: the demo never asks for card,
- * bank or password fields, and unknown keys are stripped.
+ * bank or password fields, unknown keys are stripped, and a card number typed
+ * into any of these fields is refused.
  */
 export const checkoutSchema = z.object(
   {
-    name: textField("your name", 2, 100),
-    email: emailField,
-    phone: textField("your phone number", 7, 30),
+    name: checkoutText("your name", 2, 100),
+    email: refusingCardNumbers("Enter your email address.", emailField),
+    phone: checkoutText("your phone number", 7, 30),
     billingAddress: addressSchema,
     [HONEYPOT_FIELD]: honeypotField,
   },
